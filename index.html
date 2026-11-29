@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Food Tracker</title>
 <meta name="theme-color" content="#121614">
+<meta name="build" content="20261129161419">
 <script>
   // Dark mode: runs before the page paints so there is no white flash.
   function themeChoice() {
@@ -24,6 +25,36 @@
     if (mq.addEventListener) mq.addEventListener('change', applyTheme);
     else if (mq.addListener) mq.addListener(applyTheme);
   } catch (e) {}
+</script>
+<script>
+  // Phones keep old copies of the page. This checks for a newer one and reloads once.
+  (function () {
+    var me = '';
+    try { me = document.querySelector('meta[name="build"]').getAttribute('content'); } catch (e) {}
+    if (!me || location.protocol.indexOf('http') !== 0) return;
+    var last = 0, hiddenAt = 0;
+    function check() {
+      if (Date.now() - last < 60000) return;
+      last = Date.now();
+      fetch(location.pathname + '?n=' + Date.now(), { cache: 'no-store' })
+        .then(function (r) { return r.text(); })
+        .then(function (txt) {
+          var m = txt.match(/name="build" content="([^"]+)"/);
+          if (!m || m[1] === me) return;
+          try {
+            if (sessionStorage.getItem('ft_upd') === m[1]) return;
+            sessionStorage.setItem('ft_upd', m[1]);
+          } catch (e) { return; }
+          location.replace(location.pathname + '?v=' + encodeURIComponent(m[1]));
+        })
+        .catch(function () {});
+    }
+    setTimeout(check, 1500);
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) hiddenAt = Date.now();
+      else if (hiddenAt && Date.now() - hiddenAt > 600000) check();
+    });
+  })();
 </script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -154,6 +185,8 @@
   details.dd[open] > summary::after { content: "\25B4"; }
   details.dd > .ddBody { padding: 0 14px 6px; }
   #saveGoals { margin-top: 6px; }
+  #scanPop .popCard { max-height: 94vh; overflow-y: auto; }
+  #popFixRow { display: flex; gap: 16px; flex-wrap: wrap; margin: 0 0 8px; }
   #spBoard h3 { margin: 4px 0 8px; }
   #spBoard ul { margin-bottom: 16px; }
   #spBoard li.me { outline: 2px solid #2e7d32; }
@@ -225,6 +258,16 @@
   #aiBox li.aiEdit .aiBtns { margin-top: 8px; }
   #aiBox li.aiEdit .err { color: var(--red-text); font-size: 0.9em; margin-top: 6px; }
   #aiScale { flex-wrap: wrap; margin-bottom: 8px; }
+  #plateTabs { display: none; gap: 8px; overflow-x: auto; margin: 0 0 10px; padding-bottom: 2px; }
+  #aiBox .plateTab { position: relative; flex: 0 0 auto; width: 60px; height: 60px; padding: 0; margin: 0; border: 3px solid transparent; border-radius: 12px; overflow: hidden; background: var(--card); }
+  #aiBox .plateTab.on { border-color: #1565c0; }
+  #aiBox .plateTab img { width: 100%; height: 100%; max-height: none; margin: 0; border-radius: 0; object-fit: cover; display: block; }
+  .plateTab .pnum { position: absolute; left: 3px; top: 3px; background: rgba(0,0,0,0.65); color: #fff; font-size: 0.75em; font-weight: 700; padding: 0 5px; border-radius: 8px; }
+  .plateTab .pbadge { position: absolute; right: 3px; bottom: 3px; font-size: 0.8em; font-weight: 700; padding: 0 5px; border-radius: 8px; color: #fff; background: #2e7d32; }
+  .plateTab .pbadge.wait { background: #607d8b; }
+  .plateTab .pbadge.bad { background: #c62828; }
+  #aiAllRow { display: none; margin-top: 12px; }
+  #plateDrop { display: none; margin: 0 0 10px; }
   #aiScale button { padding: 6px 10px; font-size: 0.9em; }
   #aiScale button.on { background: #1565c0; }
   #photoStatus:empty { display: none; }
@@ -352,18 +395,22 @@
 
     <div id="panePhoto" style="display:none">
       <h3>Take a picture</h3>
-    <div class="fine" style="margin-top:0">1) Take or choose a photo. 2) Add a description if you like. 3) Tap Analyze photo. AI guesses what it is and the macros.</div>
+    <div class="fine" style="margin-top:0">1) Take or choose photos (up to 6 at once, and each one is checked as its own plate). 2) Add a description if you like. 3) Tap Analyze. AI guesses what it is and the macros.</div>
     <div class="row">
-      <button id="photoBtn">&#128247; Take or choose a photo</button>
-      <input id="photoIn" type="file" accept="image/*" style="display:none">
+      <button id="photoBtn">&#128247; Take or choose photos</button>
+      <button id="photoMore" class="gray" type="button" style="display:none">+ Add more photos</button>
+      <input id="photoIn" type="file" accept="image/*" multiple style="display:none">
     </div>
     <div id="photoNoteLbl">Describe it (optional, but makes it more accurate)</div>
     <textarea id="photoNote" rows="2" maxlength="300" placeholder="Like: 4 pork sausage links, plain omelet, no butter. Or: grilled chicken, about 6 oz."></textarea>
+    <div class="fine" id="plateHint" style="display:none">Each photo is checked on its own. The description box and the portion size belong to the photo you are looking at.</div>
     <div class="row"><button id="aiGo" disabled>Analyze photo</button></div>
     <div id="photoStatus"></div>
     <div id="aiProg" role="progressbar" aria-label="Analyzing your photo" aria-valuemin="0" aria-valuemax="100"><div id="aiProgBar"></div></div>
     <div class="box" id="aiBox">
+      <div id="plateTabs" role="group" aria-label="Your photos"></div>
       <img id="photoPrev" alt="Your photo">
+      <button type="button" class="link" id="plateDrop">Remove this photo</button>
       <div id="aiBody" style="display:none">
         <div id="aiName" style="font-weight:600"></div>
         <ul id="aiItems" style="margin-top:8px"></ul>
@@ -378,6 +425,10 @@
         <div class="fine">Photo estimates can be way off. Remove anything wrong or change the portion size, then add.</div>
         <div class="fine" style="margin-bottom:6px">Not right? Fix the description above, then re-check the same photo.</div>
         <button class="gray" id="aiRetry">Re-check with my description</button>
+      </div>
+      <div id="aiAllRow">
+        <button id="aiAddAll">Add all plates</button>
+        <div class="fine">Adds each checked plate as its own food. Or open one photo and add just that one.</div>
       </div>
     </div>
 
@@ -614,11 +665,31 @@
   <div class="popCard" role="dialog" aria-live="polite">
     <div class="popTitle" id="popTitle">Found it</div>
     <div id="popName" style="font-weight:600"></div>
-    <div id="popInfo" class="fine" style="margin:6px 0 10px"></div>
+    <div id="popInfo" class="fine" style="margin:6px 0 6px"></div>
+    <div id="popBasis" class="fine" style="margin:0 0 8px"></div>
+    <div id="popWarn" class="err" style="margin:0 0 8px"></div>
     <div id="popAmtRow">
       <label for="popQty" id="popQtyLabel" class="fine" style="display:block;margin:0 0 4px">How many?</label>
       <input id="popQty" type="number" step="any" inputmode="decimal" style="width:100%">
-      <div id="popCals" class="fine" style="margin:6px 0 10px"></div>
+      <div id="popCals" class="fine" style="margin:6px 0 8px"></div>
+      <div id="popFixRow">
+        <button type="button" class="link" id="popFixBtn">Numbers wrong? Fix them</button>
+        <button type="button" class="link" id="popFixReset" style="display:none">Use the database numbers</button>
+      </div>
+      <div id="popFix" style="display:none">
+        <div class="fine" id="popFixNote" style="margin:0 0 8px"></div>
+        <div class="cols cols3">
+          <div class="field"><label for="fxK">Calories</label><input id="fxK" type="number" step="any" min="0" inputmode="decimal"></div>
+          <div class="field"><label for="fxP">Protein (g)</label><input id="fxP" type="number" step="any" min="0" inputmode="decimal"></div>
+          <div class="field"><label for="fxC">Carbs (g)</label><input id="fxC" type="number" step="any" min="0" inputmode="decimal"></div>
+        </div>
+        <div class="cols cols3">
+          <div class="field"><label for="fxF">Fat (g)</label><input id="fxF" type="number" step="any" min="0" inputmode="decimal"></div>
+          <div class="field"><label for="fxS">Sugar (g)</label><input id="fxS" type="number" step="any" min="0" inputmode="decimal"></div>
+          <div class="field"><label for="fxFi">Fiber (g)</label><input id="fxFi" type="number" step="any" min="0" inputmode="decimal"></div>
+        </div>
+        <div class="fine" style="margin:0 0 10px">When you tap Add, these numbers are saved for this barcode, so the next scan is right.</div>
+      </div>
     </div>
     <div id="popErr" class="err"></div>
     <div class="row" style="margin-bottom:0"><button id="popAdd">Add</button><button id="popAgain" class="gray">Try again</button></div>
@@ -1311,7 +1382,11 @@
     $('photoStatus').className = '';
     $('photoNote').value = '';
     $('aiGo').disabled = true;
-    $('aiGo').textContent = 'Analyze photo';
+    aiPlates = [];
+    aiCur = 0;
+    aiAppend = false;
+    drawPlates();
+    updateGo();
     if (typeof progStop === 'function') progStop(false);
   }
 
@@ -2242,19 +2317,46 @@
     return g > 0 ? g : null;
   }
 
+  // Calories per 100 g/ml. Some products only list kilojoules, so turn those into calories.
+  function kcalOf(p) {
+    const n = p.nutriments || {};
+    let k = n['energy-kcal_100g'];
+    if (k == null && n['energy_100g'] != null) k = Number(n['energy_100g']) / 4.184;
+    if (k == null) return null;
+    k = Number(k);
+    return isNaN(k) ? null : k;
+  }
+
+  // "12 x 340 ml" -> 340: the size of ONE pack inside a multi-pack
+  function multiPackSize(q) {
+    const m = String(q || '').match(/(\d+)\s*[x\u00d7]\s*(\d+(?:[.,]\d+)?)\s*(kg|g|ml|cl|l)\b/i);
+    if (!m || Number(m[1]) < 2) return null;
+    let n = Number(m[2].replace(',', '.'));
+    const u = m[3].toLowerCase();
+    if (u === 'kg' || u === 'l') n *= 1000;
+    else if (u === 'cl') n *= 10;
+    return n > 0 ? n : null;
+  }
+
   function offItem(p) {
+    const n = p.nutriments;
+    // If the database lists no protein, carbs or fat at all, say "not listed" instead of pretending they are 0
+    const hasMac = ['proteins_100g', 'carbohydrates_100g', 'fat_100g'].some(k => n[k] != null);
+    const single = multiPackSize(p.quantity);
     return {
       name: p.product_name || 'Unnamed product',
       brand: p.brands || '',
       source: p.brands || 'packaged',
-      kcal: p.nutriments['energy-kcal_100g'],
-      p: p.nutriments['proteins_100g'] || 0,
-      c: p.nutriments['carbohydrates_100g'] || 0,
-      f: p.nutriments['fat_100g'] || 0,
-      s: p.nutriments['sugars_100g'] != null ? p.nutriments['sugars_100g'] : null,
-      fi: p.nutriments['fiber_100g'] != null ? p.nutriments['fiber_100g'] : null,
+      kcal: kcalOf(p),
+      p: hasMac ? (n['proteins_100g'] || 0) : null,
+      c: hasMac ? (n['carbohydrates_100g'] || 0) : null,
+      f: hasMac ? (n['fat_100g'] || 0) : null,
+      s: n['sugars_100g'] != null ? n['sugars_100g'] : null,
+      fi: n['fiber_100g'] != null ? n['fiber_100g'] : null,
       servingG: getServing(p),
-      packageG: Number(p.product_quantity) > 0 ? Number(p.product_quantity) : null
+      servingText: p.serving_size ? String(p.serving_size) : '',
+      packageG: single || (Number(p.product_quantity) > 0 ? Number(p.product_quantity) : null),
+      multiPack: !!single
     };
   }
 
@@ -2362,7 +2464,7 @@
     if (!res.ok) throw new Error('off');
     const json = await res.json();
     return (json.products || [])
-      .filter(p => p.product_name && p.nutriments && p.nutriments['energy-kcal_100g'] != null)
+      .filter(p => p.product_name && p.nutriments && kcalOf(p) != null)
       .map(offItem);
   }
 
@@ -2711,6 +2813,7 @@
   // Tried in this order until one works (model names change over time; Settings can override)
   const AI_MODELS = ['gemini-3.5-flash', 'gemini-3.1-flash-lite', 'gemini-3-flash-preview', 'gemini-2.5-flash', 'gemini-flash-latest'];
   let aiResult = null, aiScale = 1, aiBusy = false, aiGoodModel = '', aiToken = 0, aiImg = null, aiEdit = -1;
+  let aiPlates = [], aiCur = 0, aiAppend = false;   // several photos: see "Several photos at once" below
 
   function friendly(msg, needsModel) {
     const e = new Error(msg);
@@ -3010,7 +3113,7 @@
 
   // ---------- Progress bar (based on how long the last few analyses took on this device) ----------
   const AI_EXPECT_DEFAULT = 12000, AI_EXPECT_MIN = 4000, AI_EXPECT_MAX = 40000;
-  let progTimer = null;
+  let progTimer = null, progPrefix = '';
 
   function aiExpectedMs() {
     let list = [];
@@ -3047,11 +3150,11 @@
       box.setAttribute('aria-valuenow', String(Math.round(pct)));
       if (t < expected) {
         const left = Math.max(1, Math.ceil((expected - t) / 1000));
-        st.textContent = 'Analyzing... about ' + left + (left === 1 ? ' second' : ' seconds') + ' left.';
+        st.textContent = progPrefix + 'Analyzing... about ' + left + (left === 1 ? ' second' : ' seconds') + ' left.';
       } else if (t < expected + AI_SLOW_MS) {
-        st.textContent = 'Almost done...';
+        st.textContent = progPrefix + 'Almost done...';
       } else {
-        st.textContent = 'Still working... this can take up to a minute.';
+        st.textContent = progPrefix + 'Still working... this can take up to a minute.';
       }
     };
     tick();
@@ -3070,107 +3173,298 @@
     }
   }
 
-  // Step 1: the person picks a photo. It is only shrunk and shown. Nothing is sent yet.
-  async function loadPhoto(file) {
+  // ---------- Several photos at once ----------
+  // Each photo is its own "plate" with its own photo, description, AI answer, portion size and edits.
+  // aiImg, aiResult, aiScale and aiEdit always belong to the plate on screen, which is aiPlates[aiCur].
+  const MAX_PLATES = 6;
+  const AI_PARALLEL = 3;     // photos checked at the same time
+
+  function stashPlate() {
+    const p = aiPlates[aiCur];
+    if (!p) return;
+    p.img = aiImg;
+    p.note = $('photoNote').value;
+    p.result = aiResult;
+    p.scale = aiScale;
+  }
+
+  function plateLogName(p) {
+    return p.result.name + ' (photo estimate' + (p.scale !== 1 ? ', ' + p.scale + 'x' : '') + ')';
+  }
+
+  function plateTotals(p) { return aiTotals(p.result, p.scale || 1); }
+
+  function updateGo() {
+    const n = aiPlates.length;
+    const pend = aiPlates.filter(p => !p.result).length;
+    let t = 'Analyze photo';
+    if (n === 1) t = aiPlates[0].result ? 'Analyze again' : 'Analyze photo';
+    else if (n > 1) t = pend === 0 ? 'Analyze all again' : (pend === n ? 'Analyze ' + n + ' photos' : 'Analyze ' + pend + ' more photo' + (pend === 1 ? '' : 's'));
+    $('aiGo').textContent = t;
+    $('photoBtn').textContent = (n ? '\u1F4F7 Choose different photos' : '\u1F4F7 Take or choose photos');
+    $('photoMore').style.display = (n >= 1 && n < MAX_PLATES) ? '' : 'none';
+    $('plateHint').style.display = n >= 2 ? '' : 'none';
+  }
+
+  // The row of small photos, the Remove link, and the "Add all plates" button
+  function drawPlates() {
+    stashPlate();
+    const n = aiPlates.length;
+    const tabs = $('plateTabs');
+    tabs.innerHTML = '';
+    tabs.style.display = n >= 2 ? 'flex' : 'none';
+    if (n >= 2) {
+      aiPlates.forEach((p, i) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'plateTab' + (i === aiCur ? ' on' : '');
+        const mark = p.busy ? 'checking' : (p.result ? 'checked' : (p.err ? 'problem' : 'not checked yet'));
+        b.setAttribute('aria-label', 'Photo ' + (i + 1) + ' of ' + n + ', ' + mark);
+        const im = document.createElement('img');
+        im.src = p.img.dataUrl;
+        im.alt = '';
+        b.appendChild(im);
+        const num = document.createElement('span');
+        num.className = 'pnum';
+        num.textContent = String(i + 1);
+        b.appendChild(num);
+        const txt = p.busy ? '...' : (p.result ? '\u2713' : (p.err ? '!' : ''));
+        if (txt) {
+          const bd = document.createElement('span');
+          bd.className = 'pbadge' + (p.busy ? ' wait' : (p.result ? '' : ' bad'));
+          bd.textContent = txt;
+          b.appendChild(bd);
+        }
+        b.onclick = () => { if (i !== aiCur) { stashPlate(); showPlate(i); } };
+        tabs.appendChild(b);
+      });
+    }
+    $('plateDrop').style.display = (n >= 2 && !aiBusy) ? 'block' : 'none';
+    const done = aiPlates.filter(p => p.result);
+    const row = $('aiAllRow');
+    if (done.length >= 2) {
+      let sum = 0;
+      done.forEach(p => { sum += plateTotals(p).k; });
+      $('aiAddAll').textContent = 'Add all ' + done.length + ' plates (' + sum + ' cal)';
+      $('aiAddAll').disabled = aiBusy;
+      row.style.display = 'block';
+    } else {
+      row.style.display = 'none';
+    }
+  }
+
+  // The message under the description box for one plate: its problem (with Try again), or nothing
+  function plateStatus(p) {
+    const st = $('photoStatus');
+    st.className = '';
+    st.textContent = '';
+    if (!p || !p.err) return;
+    st.className = 'err';
+    st.textContent = p.err;
+    st.appendChild(document.createTextNode(' '));
+    const r = document.createElement('button');
+    r.type = 'button';
+    r.className = 'link';
+    r.textContent = 'Try again';
+    r.onclick = () => { const i = aiPlates.indexOf(p); if (i >= 0) analyzePlates([i]); };
+    st.appendChild(r);
+    if (p.needsModel) {
+      st.appendChild(document.createTextNode(' '));
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'link';
+      b.textContent = 'Open Settings';
+      b.onclick = () => { openSettings('ai'); $('ddKey').open = true; };
+      st.appendChild(b);
+    }
+  }
+
+  // Put plate i on screen
+  function showPlate(i) {
+    const p = aiPlates[i];
+    if (!p) return;
+    aiCur = i;
+    aiImg = p.img;
+    aiResult = p.result || null;
+    aiScale = p.scale || 1;
+    aiEdit = -1;
+    $('photoNote').value = p.note || '';
+    $('photoPrev').src = p.img.dataUrl;
+    $('aiBox').style.display = 'block';
+    if (aiResult) drawAi(); else $('aiBody').style.display = 'none';
+    updateGo();
+    drawPlates();
+    if (!aiBusy) plateStatus(p);
+  }
+
+  // An answer (or a failure) just came in for plate p
+  function plateArrived(p) {
+    if (p === aiPlates[aiCur]) {
+      aiResult = p.result || null;
+      aiScale = p.scale || 1;
+      aiEdit = -1;
+      if (aiResult) drawAi(); else $('aiBody').style.display = 'none';
+    }
+    updateGo();
+    drawPlates();
+  }
+
+  // Step 1: the person picks photos. They are only shrunk and shown. Nothing is sent yet.
+  async function loadPhotos(files, append) {
     if (aiBusy) return;
+    files = Array.prototype.slice.call(files || []).filter(f => f);
+    if (!files.length) return;
     const my = aiToken;
     const st = $('photoStatus');
     st.className = '';
-    st.textContent = 'Reading your photo...';
+    const room = append ? MAX_PLATES - aiPlates.length : MAX_PLATES;
+    if (room <= 0) {
+      st.className = 'err';
+      st.textContent = MAX_PLATES + ' photos is the most at once. Add these first, then do more.';
+      $('photoIn').value = '';
+      return;
+    }
+    const pick = files.slice(0, room);
+    st.textContent = pick.length > 1 ? 'Reading your photos...' : 'Reading your photo...';
     $('aiGo').disabled = true;
     try {
-      const img = await photoToJpeg(file);
-      if (my !== aiToken) return;
-      aiImg = img;
-      aiResult = null;
-      aiEdit = -1;
-      $('photoPrev').src = img.dataUrl;
-      $('aiBody').style.display = 'none';
-      $('aiBox').style.display = 'block';
-      $('aiGo').textContent = 'Analyze photo';
+      const made = [];
+      let bad = 0;
+      for (const f of pick) {
+        try { made.push(await photoToJpeg(f)); } catch (e) { bad++; }
+        if (my !== aiToken) return;
+      }
+      if (!made.length) throw new Error('image');
+      if (append && aiPlates.length) stashPlate();
+      else { aiPlates = []; aiCur = 0; }
+      const firstNote = $('photoNote').value;
+      made.forEach((img, k) => {
+        aiPlates.push({ img: img, note: (!append && k === 0) ? firstNote : '', result: null, scale: 1, err: '', needsModel: false, busy: false });
+      });
+      showPlate(append ? aiCur : 0);
+      const n = aiPlates.length;
+      const who = aiProvider() === 'claude' ? 'Claude' : 'the free Google AI';
+      let msg = n === 1
+        ? 'Photo ready (using ' + who + '). Add a description if you like, then tap Analyze photo.'
+        : n + ' photos ready (using ' + who + '). Each one is checked as its own plate. Add a description to any of them if you like, then tap ' + $('aiGo').textContent + '.';
+      if (files.length > pick.length) msg += ' Only the first ' + pick.length + ' were used.';
+      if (bad) msg += ' ' + bad + (bad === 1 ? ' photo' : ' photos') + ' could not be read.';
+      st.textContent = msg;
       $('aiGo').disabled = false;
-      st.textContent = 'Photo ready (using ' + (aiProvider() === 'claude' ? 'Claude' : 'the free Google AI') + '). Add a description if you like, then tap Analyze photo.';
     } catch (e) {
       if (my === aiToken) {
-        aiImg = null;
-        $('aiBox').style.display = 'none';
+        if (!append) {
+          aiPlates = [];
+          aiCur = 0;
+          aiImg = null;
+          aiResult = null;
+          $('aiBox').style.display = 'none';
+          drawPlates();
+        }
+        updateGo();
+        $('aiGo').disabled = !aiPlates.length;
         st.className = 'err';
-        st.textContent = 'Could not read that photo. Try another one.';
+        st.textContent = pick.length > 1 ? 'Could not read those photos. Try other ones.' : 'Could not read that photo. Try another one.';
       }
     } finally {
       $('photoIn').value = '';
     }
   }
 
-  // Step 2: the person taps Analyze. Uses the photo already loaded and the description box as it is now.
-  async function analyzePhoto() {
+  // Step 2: the person taps Analyze. Each photo in idxs is sent on its own (up to 3 at a time),
+  // using the photo and description it has right now.
+  async function analyzePlates(idxs) {
     if (aiBusy) return;
-    if (!aiImg) {
-      const s0 = $('photoStatus');
-      s0.className = 'err';
-      s0.textContent = 'Take or choose a photo first.';
+    idxs = (idxs || []).filter(i => aiPlates[i]);
+    const st = $('photoStatus');
+    if (!idxs.length) {
+      st.className = 'err';
+      st.textContent = 'Take or choose a photo first.';
       return;
     }
+    stashPlate();
     aiBusy = true;
     $('photoBtn').disabled = true;
+    $('photoMore').disabled = true;
     $('aiGo').disabled = true;
     const my = aiToken;
-    const st = $('photoStatus');
     st.className = '';
-    $('aiBody').style.display = 'none';
     $('aiBox').style.display = 'block';
-    aiResult = null;
-    aiEdit = -1;
-    const t0 = progStart(aiExpectedMs());
-    try {
-      const json = await callAI(aiImg.b64, $('photoNote').value.trim());
-      if (my !== aiToken) return;
-      aiResult = readAiResult(json);
-      aiRememberMs(Date.now() - t0);
-      aiScale = 1;
-      st.textContent = '';
-      progStop(true);
-      $('aiGo').textContent = 'Analyze again';
-      drawAi();
-    } catch (e) {
-      if (my === aiToken) {
-        st.className = 'err';
-        st.textContent = (e && e.friendly) ? e.message : 'Could not read that photo. Try another one.';
-        st.appendChild(document.createTextNode(' '));
-        const r = document.createElement('button');
-        r.type = 'button';
-        r.className = 'link';
-        r.textContent = 'Try again';
-        r.onclick = () => analyzePhoto();
-        st.appendChild(r);
-        if (e && e.needsModel) {
-          showModelBox = true;
-          st.appendChild(document.createTextNode(' '));
-          const b = document.createElement('button');
-          b.type = 'button';
-          b.className = 'link';
-          b.textContent = 'Open Settings';
-          b.onclick = () => { openSettings('ai'); $('ddKey').open = true; };
-          st.appendChild(b);
+    const plates = idxs.map(i => aiPlates[i]);
+    plates.forEach(p => { p.result = null; p.err = ''; p.needsModel = false; p.busy = true; });
+    if (aiPlates[aiCur] && aiPlates[aiCur].busy) {
+      aiResult = null;
+      aiEdit = -1;
+      $('aiBody').style.display = 'none';
+    }
+    updateGo();
+    drawPlates();
+    const workers = Math.min(AI_PARALLEL, plates.length);
+    const rounds = Math.ceil(plates.length / workers);
+    let finished = 0, next = 0;
+    const setPrefix = () => { progPrefix = plates.length > 1 ? 'Checked ' + finished + ' of ' + plates.length + '. ' : ''; };
+    setPrefix();
+    const t0 = progStart(aiExpectedMs() * rounds);
+    const work = async () => {
+      while (next < plates.length) {
+        const p = plates[next++];
+        try {
+          const note = (p === aiPlates[aiCur] ? $('photoNote').value : (p.note || '')).trim();
+          const json = await callAI(p.img.b64, note);
+          if (my !== aiToken) return;
+          p.result = readAiResult(json);
+          p.scale = 1;
+        } catch (e) {
+          if (my !== aiToken) return;
+          p.err = (e && e.friendly) ? e.message : 'Could not read that photo. Try another one.';
+          p.needsModel = !!(e && e.needsModel);
+          if (p.needsModel) showModelBox = true;
         }
+        p.busy = false;
+        finished++;
+        setPrefix();
+        plateArrived(p);
+      }
+    };
+    try {
+      const pool = [];
+      for (let k = 0; k < workers; k++) pool.push(work());
+      await Promise.all(pool);
+      if (my !== aiToken) return;
+      const ok = plates.filter(p => p.result).length;
+      if (ok) aiRememberMs((Date.now() - t0) / rounds);
+      progPrefix = '';
+      progStop(ok > 0);
+      if (plates.length === 1 && plates[0] === aiPlates[aiCur]) {
+        plateStatus(plates[0]);
+      } else {
+        const failed = plates.length - ok;
+        st.className = failed ? 'err' : '';
+        st.textContent = failed
+          ? 'Checked ' + ok + ' of ' + plates.length + (plates.length === 1 ? ' photo' : ' photos') + '. Tap a photo marked ! to try it again.'
+          : 'Done. Tap each photo to look at its plate.';
       }
     } finally {
+      progPrefix = '';
       if (progTimer) progStop(false);
       aiBusy = false;
       $('photoBtn').disabled = false;
-      $('aiGo').disabled = !aiImg;
+      $('photoMore').disabled = false;
+      $('aiGo').disabled = !aiPlates.length;
+      updateGo();
+      drawPlates();
     }
   }
 
-  function aiAmounts(it) {
-    const m = aiScale;
+  function aiAmounts(it, scale) {
+    const m = scale || aiScale;
     return { k: Math.round(it.k * m), p: round1(it.p * m), c: round1(it.c * m), f: round1(it.f * m), s: round1(it.s * m), fi: round1(it.fi * m) };
   }
 
-  function aiTotals() {
+  function aiTotals(res, scale) {
     const t = { k: 0, p: 0, c: 0, f: 0, s: 0, fi: 0 };
-    aiResult.items.forEach(it => {
-      const a = aiAmounts(it);
+    (res || aiResult).items.forEach(it => {
+      const a = aiAmounts(it, scale);
       Object.keys(t).forEach(key => { t[key] += a[key]; });
     });
     Object.keys(t).forEach(key => { t[key] = round1(t[key]); });
@@ -3313,11 +3607,20 @@
         if (aiEdit === idx) aiEdit = -1;
         else if (aiEdit > idx) aiEdit--;
         if (r.items.length === 0) {
-          $('aiBox').style.display = 'none';
-          aiResult = null;
-          aiEdit = -1;
-          $('photoStatus').className = '';
-          $('photoStatus').textContent = 'Everything was removed. Take another photo or add by hand.';
+          if (aiPlates.length > 1) {
+            aiPlates.splice(aiCur, 1);
+            showPlate(Math.min(aiCur, aiPlates.length - 1));
+            $('photoStatus').className = '';
+            $('photoStatus').textContent = 'Everything was removed from that photo.';
+          } else {
+            $('aiBox').style.display = 'none';
+            aiResult = null;
+            aiEdit = -1;
+            if (aiPlates[0]) aiPlates[0].result = null;
+            updateGo();
+            $('photoStatus').className = '';
+            $('photoStatus').textContent = 'Everything was removed. Take another photo or add by hand.';
+          }
         } else {
           drawAi();
         }
@@ -3339,6 +3642,7 @@
     const t = aiTotals();
     $('aiTotal').textContent = 'Total: ' + t.k + ' cal - P ' + t.p + 'g, C ' + t.c + 'g, F ' + t.f + 'g (sugar ' + t.s + 'g, fiber ' + t.fi + 'g)';
     $('aiNotes').textContent = r.notes ? 'AI note: ' + r.notes : '';
+    drawPlates();
   }
 
   function aiEditing() {
@@ -3381,13 +3685,123 @@
     $('popCals').textContent = text;
   }
 
+  // Gentle checks on the database numbers (they are typed in by volunteers and sometimes wrong)
+  function dataWarnings(it) {
+    const w = [];
+    if (it.savedFix) return w;
+    if (it.p != null) {
+      const at = 4 * it.p + 4 * it.c + 9 * it.f;
+      if (it.kcal > 20 && at > 0 && Math.abs(at - it.kcal) / Math.max(at, it.kcal) > 0.35) w.push('Heads up: the calories and the protein, carbs and fat in the database do not match each other.');
+    }
+    if (it.kcal > 900) w.push('Heads up: that calorie number looks too high.');
+    if (it.servingG && it.packageG && !it.multiPack && it.servingG > it.packageG * 1.1) w.push('Heads up: the serving size is bigger than the package.');
+    if (w.length) w.push('Check the label. Tap "Fix them" if it is wrong.');
+    return w;
+  }
+
+  function basisText(it, unitG) {
+    if (it.savedFix) return '';
+    if (it.servingG && it.servingText) return 'Database serving: ' + it.servingText + '.';
+    if (unitG && it.multiPack) return 'One pack from the multi-pack counts as ' + unitG + ' g or ml.';
+    if (unitG) return 'The whole package counts as ' + unitG + ' g or ml.';
+    return '';
+  }
+
+  function fixRef(code) {
+    return db.collection('users').doc(uid).collection('fixes').doc(code);
+  }
+
+  // The numbers this person saved for a barcode (or null). Never waits more than 3 seconds.
+  function getFix(code) {
+    if (!uid || !db) return Promise.resolve(null);
+    const read = fixRef(code).get().then(d => (d && d.exists) ? (d.data() || null) : null).catch(() => null);
+    return Promise.race([read, new Promise(r => setTimeout(() => r(null), 3000))]);
+  }
+
+  // Put the saved numbers on top of the database product (or build the product from them)
+  function applyFix(it, fix, code) {
+    const o = Object.assign({ name: fix.name || code, brand: '', source: 'saved', s: null, fi: null, servingG: null, servingText: '', packageG: null, multiPack: false }, it || {});
+    const unitG = fix.unitG > 0 ? fix.unitG : null;
+    const m = unitG ? unitG / 100 : 1;
+    o.kcal = Number(fix.k) / m;
+    const has = (v) => v != null && isFinite(Number(v));
+    o.p = has(fix.p) ? Number(fix.p) / m : null;
+    o.c = has(fix.c) ? Number(fix.c) / m : null;
+    o.f = has(fix.f) ? Number(fix.f) / m : null;
+    o.s = has(fix.s) ? Number(fix.s) / m : null;
+    o.fi = has(fix.fi) ? Number(fix.fi) / m : null;
+    if (o.p == null && (o.c != null || o.f != null)) o.p = 0;
+    if (unitG) { o.servingG = unitG; o.multiPack = false; }
+    o.savedFix = true;
+    return o;
+  }
+
+  // The numbers box on the scan card: one item's worth (or 100 g/ml when no item size is known)
+  function fixMult() { return (lastScan && lastScan.unitG) ? lastScan.unitG / 100 : 1; }
+
+  function openFix() {
+    const s = lastScan;
+    if (!s || !s.it) return;
+    const m = fixMult(), it = s.it;
+    const show = (v) => (v == null) ? '' : String(round1(v * m));
+    $('fxK').value = show(it.kcal);
+    $('fxP').value = show(it.p);
+    $('fxC').value = show(it.c);
+    $('fxF').value = show(it.f);
+    $('fxS').value = show(it.s);
+    $('fxFi').value = show(it.fi);
+    $('popFixNote').textContent = s.unitG ? 'Type the numbers for ONE item, from the label.' : 'Type the numbers for 100 g or ml, from the label.';
+    $('popFix').style.display = 'block';
+    $('popFixBtn').style.display = 'none';
+    $('fxK').focus();
+  }
+
+  function readFix() {
+    const s = lastScan;
+    if (!s || !s.it) return;
+    const num = (id) => {
+      const raw = $(id).value.trim();
+      if (raw === '') return null;
+      const n = Number(raw);
+      return (isFinite(n) && n >= 0) ? n : NaN;
+    };
+    const k = num('fxK'), p = num('fxP'), c = num('fxC'), f = num('fxF'), sg = num('fxS'), fi = num('fxFi');
+    if (k === null || [k, p, c, f, sg, fi].some(v => v !== null && isNaN(v))) return;   // wait for real numbers
+    const m = fixMult(), it = s.it;
+    it.kcal = k / m;
+    if (p === null && c === null && f === null) { it.p = null; it.c = null; it.f = null; }
+    else { it.p = (p || 0) / m; it.c = (c || 0) / m; it.f = (f || 0) / m; }
+    it.s = (sg === null) ? null : sg / m;
+    it.fi = (fi === null) ? null : fi / m;
+    s.edited = true;
+    $('popWarn').textContent = '';
+    updatePopCals();
+  }
+
+  // Called after Add: keep the person's numbers for this barcode
+  function saveFixFor(s) {
+    if (!s || !s.edited || !s.it || !s.code || !uid || !db) return;
+    const m = s.unitG ? s.unitG / 100 : 1, it = s.it;
+    const rec = { name: it.name, k: round1(it.kcal * m), unitG: s.unitG || null, upd: Date.now() };
+    if (it.p != null) { rec.p = round1(it.p * m); rec.c = round1(it.c * m); rec.f = round1(it.f * m); }
+    if (it.s != null) rec.s = round1(it.s * m);
+    if (it.fi != null) rec.fi = round1(it.fi * m);
+    try { fixRef(s.code).set(rec).catch(() => {}); } catch (e) {}
+  }
+
   // it = the product (or null when there is nothing to add)
   function showScanCard(title, name, info, it, code) {
-    lastScan = { code: code, it: it, unitG: it ? unitGrams(it) : null };
+    lastScan = { code: code, it: it, unitG: it ? unitGrams(it) : null, edited: false };
     $('popTitle').textContent = title;
     $('popName').textContent = name;
     $('popInfo').textContent = info;
     $('popErr').textContent = '';
+    $('popBasis').textContent = it ? basisText(it, lastScan.unitG) : '';
+    $('popWarn').textContent = it ? dataWarnings(it).join(' ') : '';
+    $('popFix').style.display = 'none';
+    $('popFixBtn').style.display = 'inline-block';
+    $('popFixBtn').textContent = (it && it.savedFix) ? 'Change my saved numbers' : 'Numbers wrong? Fix them';
+    $('popFixReset').style.display = (it && it.savedFix) ? 'inline-block' : 'none';
     $('popAmtRow').style.display = it ? 'block' : 'none';
     $('popAdd').style.display = it ? 'inline-block' : 'none';
     if (it) {
@@ -3401,36 +3815,49 @@
     $('scanPop').style.display = 'flex';
   }
 
-  async function lookupBarcode(code) {
+  async function lookupBarcode(code, opts) {
+    opts = opts || {};
     scanBusy = true;
     const my = ++lookSeq;
     $('scanStatus').textContent = 'Looking up ' + code + '...';
+    const fixP = opts.skipFix ? Promise.resolve(null) : getFix(code);
     let card;
     try {
-      const res = await fetch('https://world.openfoodfacts.org/api/v2/product/' + encodeURIComponent(code.length === 12 ? '0' + code : code) + '?fields=product_name,brands,nutriments,serving_size,serving_quantity,product_quantity');
+      const res = await fetch('https://world.openfoodfacts.org/api/v2/product/' + encodeURIComponent(code.length === 12 ? '0' + code : code) + '?fields=product_name,brands,nutriments,serving_size,serving_quantity,product_quantity,quantity');
       const json = await res.json();
       if (json.status !== 1 || !json.product) {
         card = ['Not found', code, 'This barcode is not in the food database. Tap Try again, or go back and search by name or add by hand.', null];
       } else {
         const p = json.product;
-        if (!p.nutriments || p.nutriments['energy-kcal_100g'] == null) {
+        if (!p.nutriments || kcalOf(p) == null) {
           card = ['No calorie info', p.product_name || code, 'It has no calorie info listed. Tap Try again, or go back and add by hand.', null];
         } else {
           if (!p.product_name) p.product_name = code;
           const it = offItem(p);
-          let info;
-          if (it.servingG) info = 'Type how many you had. 1 = one serving.';
-          else if (it.packageG) info = 'No serving size is listed, so 1 = the whole package.';
-          else info = 'No serving size is listed, so type how many grams (or ml) you had.';
-          info += ' Adds to ' + mealLabel(currentMeal) + '.';
-          card = ['Found it', it.name + (it.brand ? ' (' + it.brand + ')' : ''), info, it];
+          card = ['Found it', it.name + (it.brand ? ' (' + it.brand + ')' : ''), scanInfo(it), it];
         }
       }
     } catch (err) {
       card = ['Lookup failed', code, 'Check your internet connection, then tap Try again.', null];
     }
+    // Numbers this person saved for this barcode win over the database (and work even when it is missing)
+    const fix = await fixP;
+    if (fix && isFinite(Number(fix.k))) {
+      const it2 = applyFix(card[3], fix, code);
+      card = ['Found it', it2.name + (it2.brand ? ' (' + it2.brand + ')' : ''), scanInfo(it2), it2];
+    }
     if (my !== lookSeq) return;   // the person left this page while we were looking
     showScanCard(card[0], card[1], card[2], card[3], code);
+  }
+
+  function scanInfo(it) {
+    let info;
+    if (it.savedFix) info = 'Using the numbers you saved for this barcode. Type how many you had.';
+    else if (it.servingG) info = 'Type how many you had. 1 = one serving.';
+    else if (it.packageG && it.multiPack) info = 'No serving size is listed, so 1 = one pack.';
+    else if (it.packageG) info = 'No serving size is listed, so 1 = the whole package.';
+    else info = 'No serving size is listed, so type how many grams (or ml) you had.';
+    return info + ' Adds to ' + mealLabel(currentMeal) + '.';
   }
 
   // ---- The barcode reader: ZXing (WebAssembly), loaded from a CDN the first time the scan page opens.
@@ -3958,7 +4385,7 @@
   $('aiKey').addEventListener('input', updateKeyKind);
   ['gPMin', 'gPMax', 'gCMin', 'gCMax', 'gFMin', 'gFMax'].forEach(id => $(id).addEventListener('input', updateGoalHint));
 
-  $('photoBtn').onclick = () => {
+  const pickPhotos = (append) => {
     const st = $('photoStatus');
     if (!currentAiKey()) {
       st.className = 'err';
@@ -3971,20 +4398,52 @@
       st.appendChild(b);
       return;
     }
+    aiAppend = !!append;
     $('photoIn').click();
   };
+  $('photoBtn').onclick = () => pickPhotos(false);
+  $('photoMore').onclick = () => pickPhotos(true);
   $('photoIn').addEventListener('change', () => {
-    const f = $('photoIn').files && $('photoIn').files[0];
-    if (f) loadPhoto(f);
+    const files = $('photoIn').files ? Array.prototype.slice.call($('photoIn').files) : [];
+    const append = aiAppend;
+    aiAppend = false;
+    if (files.length) loadPhotos(files, append);
   });
-  $('aiGo').onclick = () => analyzePhoto();
-  $('aiRetry').onclick = () => analyzePhoto();
+  $('aiGo').onclick = () => {
+    const all = aiPlates.map((p, i) => i);
+    const pend = all.filter(i => !aiPlates[i].result);
+    analyzePlates(all.length <= 1 ? all : (pend.length ? pend : all));
+  };
+  $('aiRetry').onclick = () => analyzePlates([aiCur]);
+  $('plateDrop').onclick = () => {
+    if (aiBusy || aiPlates.length < 2) return;
+    aiPlates.splice(aiCur, 1);
+    showPlate(Math.min(aiCur, aiPlates.length - 1));
+  };
+
+  // After plates are added to the log: take them off the screen. When none are left, close the photo box.
+  function finishAdded(list, msg) {
+    list.forEach(p => { const i = aiPlates.indexOf(p); if (i >= 0) aiPlates.splice(i, 1); });
+    if (!aiPlates.length) resetPicker();
+    else showPlate(Math.min(aiCur, aiPlates.length - 1));
+    showMsg(msg);
+  }
+
   $('aiAddPlate').onclick = () => {
     if (!aiResult || aiEditing()) return;
-    logItem(aiResult.name + ' (photo estimate' + (aiScale !== 1 ? ', ' + aiScale + 'x' : '') + ')', aiTotals());
+    stashPlate();
+    const p = aiPlates[aiCur];
+    if (!p) return;
+    const tot = aiTotals();
+    const name = plateLogName(p);
+    if (logItem(name, tot, true) === null) return;
+    finishAdded([p], 'Added ' + name + ' (' + tot.k + ' cal) to ' + mealLabel(currentMeal) + '.');
   };
   $('aiAddItems').onclick = () => {
     if (!aiResult || aiEditing()) return;
+    stashPlate();
+    const p = aiPlates[aiCur];
+    if (!p) return;
     const n = aiResult.items.length;
     let sum = 0;
     aiResult.items.forEach(it => {
@@ -3992,8 +4451,21 @@
       sum += a.k;
       logItem(aiLabel(it) + ' - photo estimate' + (aiScale !== 1 ? ' ' + aiScale + 'x' : ''), a, true);
     });
-    resetPicker();
-    showMsg('Added ' + n + (n === 1 ? ' item' : ' items') + ' (' + sum + ' cal) to ' + mealLabel(currentMeal) + '.');
+    finishAdded([p], 'Added ' + n + (n === 1 ? ' item' : ' items') + ' (' + sum + ' cal) to ' + mealLabel(currentMeal) + '.');
+  };
+  $('aiAddAll').onclick = () => {
+    if (aiBusy || aiEditing()) return;
+    stashPlate();
+    const done = aiPlates.filter(p => p.result);
+    let sum = 0;
+    const added = [];
+    done.forEach(p => {
+      const tot = plateTotals(p);
+      if (logItem(plateLogName(p), tot, true) !== null) { sum += tot.k; added.push(p); }
+    });
+    if (!added.length) return;
+    const left = aiPlates.length - added.length;
+    finishAdded(added, 'Added ' + added.length + ' plates (' + sum + ' cal) to ' + mealLabel(currentMeal) + '.' + (left ? ' ' + left + (left === 1 ? ' photo is' : ' photos are') + ' still waiting.' : ''));
   };
   $('tabLog').onclick = () => goHome();
   $('tabCal').onclick = openCalendar;
@@ -4057,11 +4529,22 @@
     const d = s.unitG ? { name: s.it.name + (qty === 1 ? '' : ' x' + qty), a: amountsFor(s.it, qty * s.unitG) } : describePick(s.it, qty);
     const addP = logItem(d.name, d.a, true);
     if (!addP) { $('popErr').textContent = 'Could not save that. Check your connection and tap Add again.'; return; }
+    saveFixFor(s);
     cool(s.code);
     hidePop();
     $('code').value = '';
     $('scanStatus').textContent = 'Point the camera at a barcode.';
     showMsg('Added ' + d.name + ' (' + d.a.k + ' cal) to ' + mealLabel(currentMeal) + '. Scan another, or tap Back.');
+  };
+  $('popFixBtn').onclick = openFix;
+  ['fxK', 'fxP', 'fxC', 'fxF', 'fxS', 'fxFi'].forEach(id => $(id).addEventListener('input', readFix));
+  $('popFixReset').onclick = () => {
+    const s = lastScan;
+    if (!s || !s.code) return;
+    const code = s.code;
+    try { fixRef(code).delete().catch(() => {}); } catch (e) {}
+    hidePop();
+    lookupBarcode(code, { skipFix: true });
   };
   $('popAgain').onclick = () => {
     const s = lastScan;
