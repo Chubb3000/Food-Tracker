@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Food Tracker</title>
 <meta name="theme-color" content="#121614">
-<meta name="build" content="20261129161419">
+<meta name="build" content="20261129163304">
 <script>
   // Dark mode: runs before the page paints so there is no white flash.
   function themeChoice() {
@@ -1180,6 +1180,7 @@
   }
 
   function showAuth() {
+    if (typeof resetLink === 'function') resetLink(0);
     $('authPass').value = '';
     $('authPass').type = 'password';
     $('showPass').checked = false;
@@ -4480,17 +4481,57 @@
   $('logoutBtn').onclick = () => { if (auth) auth.signOut(); };
   $('authSwitch').onclick = () => setAuthMode(authMode === 'login' ? 'signup' : 'login');
   $('showPass').onchange = () => { $('authPass').type = $('showPass').checked ? 'text' : 'password'; };
+  // "Forgot password?": sends the reset email, then waits 60 seconds before it can be sent again
+  let resetTimer = null;
+  function resetLink(sec) {
+    clearInterval(resetTimer);
+    resetTimer = null;
+    const b = $('forgotBtn');
+    let left = sec;
+    const tick = () => {
+      if (left <= 0) {
+        clearInterval(resetTimer);
+        resetTimer = null;
+        b.disabled = false;
+        b.textContent = sec > 0 ? 'Send the reset email again' : 'Forgot password?';
+        return;
+      }
+      b.disabled = true;
+      b.textContent = 'Send it again in ' + left + 's';
+      left--;
+    };
+    if (sec <= 0) { b.disabled = false; b.textContent = 'Forgot password?'; return; }
+    tick();
+    resetTimer = setInterval(tick, 1000);
+  }
   $('forgotBtn').onclick = async () => {
     const email = $('authEmail').value.trim();
     $('authErr').textContent = '';
     $('authOk').style.display = 'none';
-    if (!email) { $('authErr').textContent = 'Type your email above first.'; return; }
+    if (!email) {
+      $('authErr').textContent = 'Type your email in the Email box first, then tap Forgot password.';
+      $('authEmail').focus();
+      return;
+    }
+    const b = $('forgotBtn');
+    b.disabled = true;
+    b.textContent = 'Sending...';
+    let sent = false;
     try {
       await auth.sendPasswordResetEmail(email);
-      $('authOk').textContent = 'If that email has an account, a reset link is on its way. Check your inbox and spam.';
-      $('authOk').style.display = 'block';
+      sent = true;
     } catch (err) {
-      $('authErr').textContent = authError(err);
+      const code = (err && err.code) ? String(err.code) : '';
+      if (code === 'auth/user-not-found') sent = true;   // never reveal whether an email has an account
+      else if (code === 'auth/too-many-requests') $('authErr').textContent = 'Too many reset emails. Wait a few minutes and try again.';
+      else $('authErr').textContent = authError(err);
+    }
+    if (sent) {
+      $('authOk').textContent = 'If ' + email + ' has an account, a reset email is on its way. It comes from "Food Tracker" (noreply@food-tracker-52cc3.firebaseapp.com) and often lands in Spam or Junk, so check there. It can take a few minutes. Open the link, type a new password, then come back here and log in.';
+      $('authOk').style.display = 'block';
+      resetLink(60);
+    } else {
+      resetLink(0);
     }
   };
   $('authForm').addEventListener('submit', async (e) => {
