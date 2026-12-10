@@ -5,13 +5,47 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Food Tracker</title>
 <meta name="theme-color" content="#121614">
-<meta name="build" content="20261210110555">
+<meta name="build" content="20261210132053">
 <script>
   // Dark mode: runs before the page paints so there is no white flash.
   function themeChoice() {
     try { var t = localStorage.getItem('theme'); if (t === 'light' || t === 'auto') return t; } catch (e) {}
     return 'dark';   // dark unless the person chose something else in Settings
   }
+  // Portrait lock. iPhone Safari does not let websites lock the screen, so when a phone is turned
+  // sideways the whole page is turned back the other way and keeps looking like portrait.
+  function lockChoice() {
+    try { return localStorage.getItem('portraitLock') === 'off' ? 'off' : 'on'; } catch (e) {}
+    return 'on';
+  }
+  function applyLock() {
+    var de = document.documentElement;
+    var on = false, right = false, w = window.innerWidth, h = window.innerHeight;
+    try {
+      var phone = Math.min(screen.width, screen.height) <= 500;
+      var touch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+      var ang = typeof window.orientation === 'number' ? window.orientation : (screen.orientation && typeof screen.orientation.angle === 'number' ? screen.orientation.angle : 0);
+      var sideways = ang === 90 || ang === -90 || ang === 270 || ang === -270;
+      if (lockChoice() === 'on' && phone && touch && sideways && w > h) {
+        on = true;
+        right = ang === -90 || ang === 270;
+      }
+    } catch (e) {}
+    if (on) {
+      de.style.setProperty('--rw', h + 'px');
+      de.style.setProperty('--rh', w + 'px');
+      de.style.setProperty('--vh', (w / 100) + 'px');
+    } else {
+      de.style.removeProperty('--vh');
+    }
+    de.classList.toggle('lockRot', on);
+    de.classList.toggle('rotR', on && right);
+    de.classList.toggle('rotL', on && !right);
+  }
+  applyLock();
+  window.addEventListener('resize', applyLock);
+  window.addEventListener('orientationchange', function () { applyLock(); setTimeout(applyLock, 300); });
+  try { if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', function () { applyLock(); setTimeout(applyLock, 300); }); } catch (e) {}
   function applyTheme() {
     var t = themeChoice();
     var dark = t === 'dark' || (t === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
@@ -81,11 +115,29 @@
   html[data-theme="dark"] ::placeholder { color: #86908a; }
   * { box-sizing: border-box; }
   body { font-family: -apple-system, Arial, sans-serif; max-width: 500px; margin: 0 auto; padding: 16px; background: var(--bg); color: var(--text); }
+  /* Portrait lock: a phone turned sideways. The page is made portrait-sized and turned back so it stays upright against the phone. */
+  html.lockRot { overflow: hidden; background: var(--bg); }
+  html.lockRot body { position: fixed; left: 0; top: 0; width: var(--rw); height: var(--rh); max-width: none; margin: 0; padding: 0; overflow: hidden; transform-origin: 0 0; }
+  html.lockRot.rotL body { transform: translateY(var(--rw)) rotate(-90deg); }
+  html.lockRot.rotR body { transform: translateX(var(--rh)) rotate(90deg); }
+  html.lockRot #appScroll { height: 100%; box-sizing: border-box; max-width: 500px; margin: 0 auto; padding: 16px; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; }
   h2 { margin: 8px 0 12px; }
   h3 { margin: 16px 0 8px; }
 
   /* top bar */
-  .topbar { display: flex; gap: 8px; margin-bottom: 16px; }
+  .topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; }
+  /* food faces: green = healthy, orange = mid, red = really bad */
+  button.faceBtn { background: none; padding: 0; border: none; border-radius: 50%; width: 32px; height: 32px; flex: 0 0 auto; line-height: 0; cursor: pointer; }
+  button.faceBtn svg { width: 100%; height: 100%; display: block; }
+  button.faceBtn.big { width: 54px; height: 54px; }
+  button.faceBtn:focus-visible { outline: 2px solid var(--blue-text); outline-offset: 2px; }
+  .whyline { font-size: 0.85em; color: var(--muted2); }
+  .topbar .whyline { flex: 0 0 100%; }
+  .meal .whyline { margin-top: 8px; }
+  .meal-head .faceBtn { margin-left: 6px; margin-right: 8px; }
+  .meal-head .mealtoggle { min-width: 0; flex-wrap: wrap; }
+  .meal-head button.addBtn { white-space: nowrap; flex: 0 0 auto; }
+  #faceNote:empty { display: none; }
   button.total { flex: 1; display: block; background: #2e7d32; color: white; text-align: center; padding: 14px; border-radius: 12px; font-size: 1.4em; font-family: inherit; border: none; cursor: pointer; }
   button.total small { display: block; font-size: 0.6em; margin-top: 6px; opacity: 0.9; }
   button.gear { width: 48px; font-size: 1.3em; background: #607d8b; border-radius: 10px; padding: 0; }
@@ -109,7 +161,7 @@
   .mealtotals span { display: block; font-size: 0.75em; color: var(--muted2); }
   .mealtotals strong { display: block; font-size: 1em; }
   .mealnote { color: var(--muted2); font-size: 0.8em; margin-top: 4px; }
-  #editPop .popCard { max-height: 94vh; overflow-y: auto; }
+  #editPop .popCard { max-height: calc(var(--vh, 1vh) * 94); overflow-y: auto; }
   .cols { display: grid; gap: 8px; }
   .cols3 { grid-template-columns: repeat(3, 1fr); }
   .cols2 { grid-template-columns: repeat(2, 1fr); }
@@ -126,7 +178,7 @@
   /* the aiming box (barcode shaped): the camera reads the whole picture, the box just shows where to hold the barcode */
   #reader .scanBox { position: absolute; left: 50%; top: 46%; width: 80%; aspect-ratio: 2.2 / 1; transform: translate(-50%, -50%); border: 3px solid #fff; border-radius: 10px; box-shadow: 0 0 0 999px rgba(0,0,0,0.4); pointer-events: none; }
   #reader .scanBox span { position: absolute; left: 0; right: 0; top: 100%; margin-top: 8px; text-align: center; color: #fff; font-size: 0.85em; text-shadow: 0 1px 3px #000; }
-  #reader video { display: block; width: 100%; max-height: 60vh; object-fit: cover; border-radius: 10px; background: #000; }
+  #reader video { display: block; width: 100%; max-height: calc(var(--vh, 1vh) * 60); object-fit: cover; border-radius: 10px; background: #000; }
   .okmsg { background: var(--okbg); border: 1px solid #2e7d32; color: var(--oktext); padding: 10px 12px; border-radius: 8px; margin-bottom: 12px; display: none; }
   .fine { color: var(--faint); font-size: 0.8em; margin: 6px 0 12px; }
 
@@ -185,7 +237,7 @@
   details.dd[open] > summary::after { content: "\25B4"; }
   details.dd > .ddBody { padding: 0 14px 6px; }
   #saveGoals { margin-top: 6px; }
-  #scanPop .popCard { max-height: 94vh; overflow-y: auto; }
+  #scanPop .popCard { max-height: calc(var(--vh, 1vh) * 94); overflow-y: auto; }
   #popFixRow { display: flex; gap: 16px; flex-wrap: wrap; margin: 0 0 8px; }
   #spBoard h3 { margin: 4px 0 8px; }
   #spBoard ul { margin-bottom: 16px; }
@@ -256,7 +308,13 @@
   .menuBtn small { display: block; font-weight: 400; font-size: 0.75em; opacity: 0.9; margin-top: 2px; }
   #aiProg { display: none; height: 10px; background: var(--prog); border-radius: 6px; overflow: hidden; margin: 6px 0 10px; }
   #aiProgBar { height: 100%; width: 0; background: #2e7d32; border-radius: 6px; transition: width 0.25s ease; }
-  #aiBox { background: var(--aibox); }
+  #aiBox, #tAiBox { background: var(--aibox); }
+  #tAiBox ul li { background: var(--card); }
+  #tAiScale { flex-wrap: wrap; margin-bottom: 8px; }
+  #tAiStatus:empty { display: none; }
+  #tAiStatus { margin-bottom: 8px; color: var(--muted2); }
+  #tAiStatus.err { color: var(--red-text); }
+  #askAiBtn, #menuAskAi { width: 100%; margin-bottom: 12px; }
   #aiBox img { width: 100%; max-height: 220px; object-fit: cover; border-radius: 8px; margin-bottom: 8px; display: block; }
   #aiBox ul li { background: var(--card); }
   .aiBtns { display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
@@ -306,6 +364,7 @@
 </style>
 </head>
 <body>
+<div id="appScroll">
 
   <div class="tabbar" id="tabbar" style="display:none">
     <button class="tab" id="tabLog">Log</button>
@@ -324,6 +383,8 @@
     <button class="total" id="homeBtn" title="Go to home"><span id="dayWord">Today</span>: <span id="total">0</span> calories
       <small>Protein <span id="tp">0</span>g &middot; Carbs <span id="tc">0</span>g &middot; Fat <span id="tf">0</span>g</small>
     </button>
+    <button type="button" class="faceBtn big" id="dayFace" style="display:none" aria-expanded="false"></button>
+    <div class="whyline" id="dayWhy" style="display:none"></div>
   </div>
 
   <!-- LOADING -->
@@ -351,6 +412,7 @@
     <div class="bars" id="bars"></div>
     <div class="fine" id="barsNote"></div>
     <div id="meals"></div>
+    <div class="fine" id="faceNote"></div>
     <div class="fine" id="editHint" style="display:none">Tip: tap a food to change how many you had or edit its numbers.</div>
     <div class="fine" id="planNote"></div>
   </div>
@@ -384,6 +446,7 @@
         <button id="menuSearchBtn">Search</button>
       </div>
       <div class="fine" style="margin-top:0">Includes fast food and restaurant menus.</div>
+      <button class="gray" id="menuAskAi" type="button">&#10024; Ask AI: just type what you ate</button>
       <button class="menuBtn" id="menuPhoto"><span class="mi">&#128247;</span><span>Take a picture<small>AI guesses the food and macros</small></span></button>
       <button class="menuBtn" id="menuScan"><span class="mi">&#9783;</span><span>Scan a barcode<small>For packaged food</small></span></button>
       <button class="menuBtn" id="menuHand"><span class="mi">&#9998;</span><span>Add by hand<small>Type in the numbers yourself</small></span></button>
@@ -395,6 +458,21 @@
         <input id="query" enterkeyhint="search" placeholder="e.g. banana, big mac, chipotle chicken">
         <button id="searchBtn">Search</button>
       </div>
+    <button class="gray" id="askAiBtn" type="button">&#10024; Ask AI instead (try: banana, a cup of oats, big mac)</button>
+    <div id="tAiStatus" aria-live="polite"></div>
+    <div class="box" id="tAiBox">
+      <div id="tAiName" style="font-weight:600"></div>
+      <ul id="tAiItems" style="margin-top:8px"></ul>
+      <div class="fine" style="margin:0 0 6px">Portion size:</div>
+      <div class="row" id="tAiScale"></div>
+      <div id="tAiTotal" style="margin-bottom:6px"></div>
+      <div class="fine" id="tAiNotes"></div>
+      <div class="row">
+        <button id="tAiAdd">Add</button>
+        <button class="gray" id="tAiAddItems">Add each item</button>
+      </div>
+      <div class="fine">AI estimates can be off. Remove anything wrong or change the portion size, then add. Want a different amount? Change the words above and ask again.</div>
+    </div>
     <div id="status"></div>
     <ul id="results" class="pick"></ul>
 
@@ -546,11 +624,11 @@
     </div>
 
     <div class="setPanel" id="spAi" role="tabpanel" aria-labelledby="stabAi" style="display:none">
-      <div class="fine" id="aiSharedNote" style="display:none">Photo AI is ready. You are using the AI key shared by the app owner. You can also paste your own key below.</div>
+      <div class="fine" id="aiSharedNote" style="display:none">Photo AI and Ask AI are ready. You are using the AI key shared by the app owner. You can also paste your own key below.</div>
       <details class="dd" id="ddKey">
         <summary>AI key</summary>
         <div class="ddBody">
-          <div class="fine">Photo AI needs an AI key. Free: a Gemini key from aistudio.google.com/apikey (it can be busy, and Google may use your photos). Steadier: a Claude key from platform.claude.com, which starts with sk-ant- and costs about a cent or less per photo. It is billed separately from a Claude subscription. Paste either key below. It is saved only to your account.</div>
+          <div class="fine">Photo AI and Ask AI need an AI key. Free: a Gemini key from aistudio.google.com/apikey (it can be busy, and Google may use your photos). Steadier: a Claude key from platform.claude.com, which starts with sk-ant- and costs about a cent or less per photo. It is billed separately from a Claude subscription. Paste either key below. It is saved only to your account.</div>
           <div class="field"><label for="aiKey">AI key (Gemini or Claude)</label><input id="aiKey" name="ai-key-not-a-password" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-form-type="other"></div>
           <div class="fine" id="aiKeyKind" style="margin-top:-6px"></div>
           <div class="field" id="aiModelWrap" style="display:none"><label for="aiModel">AI model name (leave blank for automatic)</label><input id="aiModel" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
@@ -577,6 +655,9 @@
       <div class="field"><label for="themeSel">Theme</label>
         <select id="themeSel"><option value="dark">Dark</option><option value="light">Light</option><option value="auto">Match my phone</option></select>
         <div class="fine" style="margin:-6px 0 0">Changes right away. Saved on this device.</div></div>
+      <div class="field"><label for="lockSel">Phone turned sideways</label>
+        <select id="lockSel"><option value="on">Stay upright (portrait lock)</option><option value="off">Let the page turn</option></select>
+        <div class="fine" style="margin:-6px 0 0">The app stays the same way up when you turn your phone. Changes right away. Saved on this device. You can also use the lock button in your iPhone's Control Center.</div></div>
       <div class="field"><label for="unitSel">Weight units</label>
         <select id="unitSel"><option value="lb">Pounds (lb)</option><option value="kg">Kilograms (kg)</option></select></div>
     </div>
@@ -651,6 +732,8 @@
     </div>
    </div>
   </div>
+
+</div>
 
 <div id="editPop" class="pop" style="display:none">
   <form class="popCard" id="editForm" role="dialog" aria-modal="true" aria-labelledby="editTitle" novalidate>
@@ -1368,7 +1451,7 @@
     $('settingsBtn').classList.toggle('active', name === 'settings');
     if (name !== 'add') { stopScan(); hidePop(); }
     if (name !== 'cal') stopMonth();
-    window.scrollTo(0, 0);
+    toTop();
   }
 
   function goHome() {
@@ -1385,6 +1468,7 @@
     $('scanStatus').textContent = '';
     $('query').value = '';
     $('code').value = '';
+    if (typeof tAiClear === 'function') tAiClear();
     hidePop();
     aiToken++;
     aiResult = null;
@@ -1407,6 +1491,13 @@
   const PANES = ['menu', 'search', 'photo', 'scan', 'hand'];
   let curPane = 'menu';
 
+  // Back to the top of the page (the page itself, or its inner scroller while the portrait lock has it turned)
+  function toTop() {
+    window.scrollTo(0, 0);
+    const s = document.getElementById('appScroll');
+    if (s) s.scrollTop = 0;
+  }
+
   function showPane(name) {
     curPane = name;
     PANES.forEach(p => {
@@ -1415,7 +1506,7 @@
     $('paneBackBtn').style.display = (name === 'menu') ? 'none' : 'inline-block';
     hidePop();
     if (name !== 'scan') stopScan();
-    window.scrollTo(0, 0);
+    toTop();
   }
 
   function openPane(name, opts) {
@@ -1452,7 +1543,7 @@
     const el = $('addMsg');
     el.textContent = text;
     el.style.display = 'block';
-    window.scrollTo(0, 0);
+    toTop();
   }
 
   const SET_PANELS = { cal: 'spCal', ai: 'spAi', look: 'spLook', acct: 'spAcct', board: 'spBoard' };
@@ -1484,6 +1575,7 @@
     $('gFi').value = goals.fi;
     $('unitSel').value = unit;
     $('themeSel').value = themeChoice();
+    $('lockSel').value = lockChoice();
     const junkKey = !!aiKey && !!keyIssue(aiKey);
     $('aiKey').value = junkKey ? '' : aiKey;
     updateKeyKind();
@@ -1625,6 +1717,99 @@
     $('dayNext').disabled = viewKey >= todayKey();
   }
 
+  // ---------- Food faces ----------
+  // A simple 0-100 guide for a group of foods (one meal, or the whole day), made from
+  // protein (30 points), fiber (25), sugar (25) and portion size (20). Green is healthy, orange is mid, red is really bad.
+  const whyOpen = {};
+  function clamp01(v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
+
+  function rateFoods(list, scope) {
+    const real = (list || []).filter(it => Number(it.cals) > 0);
+    if (!real.length) return null;
+    const K = real.reduce((s, it) => s + Number(it.cals), 0);
+    const mac = real.filter(it => it.p != null);
+    const Km = mac.reduce((s, it) => s + Number(it.cals), 0);
+    if (Km < 0.6 * K) {
+      return { score: null, label: 'Not rated', why: 'Not rated: most of these foods have no protein, carbs or fat listed.' };
+    }
+    const P = mac.reduce((s, it) => s + (Number(it.p) || 0), 0);
+    const pShare = 4 * P / Km;
+    const pPts = 30 * clamp01(pShare / 0.25);
+
+    const withFi = mac.filter(it => it.fi != null);
+    const Kfi = withFi.reduce((s, it) => s + Number(it.cals), 0);
+    let fPts, fiTxt;
+    if (Kfi < 0.5 * Km) { fPts = 12.5; fiTxt = 'Fiber: not listed'; }
+    else {
+      const per100 = 100 * withFi.reduce((s, it) => s + (Number(it.fi) || 0), 0) / Kfi;
+      fPts = 25 * clamp01(per100 / 1.5);
+      fiTxt = 'Fiber: ' + round1(per100) + ' g per 100 cal (' + (fPts >= 20 ? 'good' : (fPts >= 10 ? 'some' : 'low')) + ')';
+    }
+
+    const withS = mac.filter(it => it.s != null);
+    const Ks = withS.reduce((s, it) => s + Number(it.cals), 0);
+    const sLimit = (Number(goals.s) > 0 ? Number(goals.s) : 50) * (scope === 'day' ? 1 : 0.3);
+    let sPts, sTxt;
+    if (Ks < 0.5 * Km) { sPts = 25; sTxt = 'Sugar: not listed'; }
+    else {
+      const S = withS.reduce((s, it) => s + (Number(it.s) || 0), 0) * (Km / Ks);
+      sPts = 25 * (1 - clamp01((S - sLimit) / sLimit));
+      sTxt = 'Sugar: ' + Math.round(S) + ' g (' + (sPts >= 20 ? 'fine' : (sPts >= 10 ? 'high' : 'very high')) + ')';
+    }
+
+    const calMax = Number(goals.calMax) > 0 ? Number(goals.calMax) : 0;
+    let zPts = 20, zTxt = '';
+    if (calMax > 0) {
+      const ratio = K / calMax;
+      const full = scope === 'day' ? 1 : (scope === 'extra' ? 0.2 : 0.4);
+      const zero = scope === 'day' ? 1.4 : (scope === 'extra' ? 0.5 : 0.8);
+      zPts = 20 * (1 - clamp01((ratio - full) / (zero - full)));
+      zTxt = 'Size: ' + Math.round(ratio * 100) + '% of your daily max (' + (zPts >= 16 ? 'fine' : (zPts >= 8 ? 'big' : 'very big')) + ')';
+    }
+
+    const score = Math.round(pPts + fPts + sPts + zPts);
+    const label = score >= 85 ? 'Very healthy' : (score >= 70 ? 'Healthy' : (score >= 50 ? 'Mid' : (score >= 30 ? 'Unhealthy' : 'Really bad')));
+    const pTxt = 'Protein: ' + Math.round(pShare * 100) + '% of calories (' + (pPts >= 24 ? 'good' : (pPts >= 12 ? 'some' : 'low')) + ')';
+    const why = label + ' (' + score + ' of 100). ' + [pTxt, fiTxt, sTxt, zTxt].filter(Boolean).join('. ') + '.';
+    return { score: score, label: label, why: why };
+  }
+
+  // 20 or less = red, 55 = orange, then yellow, and 90 or more = green
+  function faceHue(score) {
+    if (score <= 20) return 0;
+    if (score <= 55) return (score - 20) / 35 * 30;
+    if (score <= 90) return 30 + (score - 55) / 35 * 90;
+    return 120;
+  }
+
+  // The mouth bends smoothly from a frown (low score) through flat (55) to a big smile (95 and up)
+  function faceSvg(score) {
+    let fill = 'hsl(0,0%,62%)', k = 0;
+    if (score != null) {
+      fill = 'hsl(' + Math.round(faceHue(score)) + ',80%,52%)';
+      k = Math.max(-1, Math.min(1, (score - 55) / 40));
+    }
+    const endY = (16 - 1.5 * k).toFixed(2), ctrlY = (16 + 5 * k).toFixed(2);
+    return '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="11.5" fill="' + fill + '"/>' +
+      '<circle cx="8.3" cy="9.6" r="1.5" fill="#1b1b1b"/><circle cx="15.7" cy="9.6" r="1.5" fill="#1b1b1b"/>' +
+      '<path d="M7 ' + endY + ' Q12 ' + ctrlY + ' 17 ' + endY + '" fill="none" stroke="#1b1b1b" stroke-width="1.7" stroke-linecap="round"/></svg>';
+  }
+
+  // Fills a face button (or hides it when there is nothing to rate) and says what it means
+  function setFace(btn, rating, who, key) {
+    if (!rating) { btn.style.display = 'none'; btn.innerHTML = ''; return false; }
+    btn.style.display = '';
+    btn.innerHTML = faceSvg(rating.score);
+    btn.dataset.score = rating.score == null ? '' : String(rating.score);
+    const open = !!whyOpen[key];
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    const word = rating.score == null ? 'not rated' : rating.label + ', ' + rating.score + ' out of 100';
+    btn.setAttribute('aria-label', who + ' rating: ' + word + '. Tap to see why.');
+    btn.title = rating.why;
+    btn.onclick = (e) => { e.stopPropagation(); whyOpen[key] = !whyOpen[key]; render(); };
+    return true;
+  }
+
   function render() {
     if (!uid) return;
     const list = data[viewKey] || [];
@@ -1655,6 +1840,11 @@
       (carbsOpen ?
         barHTML('Sugar', ts, goals.s, 'g', '#ef6c00', { sub: true }) +
         barHTML('Fiber', tfi, goals.fi, 'g', '#6d4c41', { sub: true, minimum: true }) : '');
+    const dayRating = rateFoods(list, 'day');
+    const anyFace = setFace($('dayFace'), dayRating, viewKey === todayKey() ? 'Today' : 'Day', 'day');
+    $('dayWhy').style.display = (anyFace && whyOpen.day) ? 'block' : 'none';
+    $('dayWhy').textContent = dayRating ? dayRating.why : '';
+    let facesShown = anyFace;
     $('barsNote').textContent = (carbsOpen && missing && list.length > 0)
       ? 'Sugar and fiber are part of carbs. Some foods do not list them, so those two totals can be low.' : '';
 
@@ -1713,10 +1903,27 @@
 
       const addBtn = document.createElement('button');
       addBtn.textContent = '+ Add';
+      addBtn.className = 'addBtn';
       addBtn.onclick = () => openAdd(m.key);
       head.appendChild(title);
+      const mealRating = rateFoods(entries, m.key === 'extra' ? 'extra' : 'meal');
+      if (mealRating) {
+        const fb = document.createElement('button');
+        fb.type = 'button';
+        fb.className = 'faceBtn';
+        fb.setAttribute('data-meal', m.key);
+        setFace(fb, mealRating, m.label, m.key);
+        head.appendChild(fb);
+        facesShown = true;
+      }
       head.appendChild(addBtn);
       card.appendChild(head);
+      if (mealRating && whyOpen[m.key]) {
+        const why = document.createElement('div');
+        why.className = 'whyline';
+        why.textContent = mealRating.why;
+        card.appendChild(why);
+      }
 
       if (entries.length === 0) {
         const empty = document.createElement('div');
@@ -1784,6 +1991,8 @@
       }
       box.appendChild(card);
     });
+    $('faceNote').textContent = facesShown
+      ? 'Faces: green is healthy, orange is mid, red is really bad. Tap a face to see why. It is a simple guide from protein, fiber, sugar and portion size, not medical advice.' : '';
   }
 
   // ---------- Calendar ----------
@@ -2566,6 +2775,7 @@
     if (!q) return;
     const status = $('status');
     const results = $('results');
+    tAiClear();
     status.textContent = 'Searching...';
     results.innerHTML = '';
     $('pickBox').style.display = 'none';
@@ -2915,6 +3125,18 @@
       (note ? ' The user says about this photo (trust this over what you think you see): ' + note : '');
   }
 
+  function aiTextPrompt(q) {
+    return 'You estimate nutrition for a calorie tracking app. A person typed what they ate or want to log. It can be one plain food (like banana), a brand or restaurant item (like a fairlife protein shake or a Chipotle chicken burrito bowl), or an amount with a food (like a cup of oats, 2 eggs and toast, or a 6 oz steak). ' +
+      'Work out the foods and the amounts. If no amount is given, use one typical serving or one typical piece (one medium banana, one regular Big Mac). If a brand or restaurant is named, use that product\'s published nutrition facts when you know them, and otherwise a typical estimate. ' +
+      'If something could mean two things (dry oats or cooked oatmeal, raw or cooked meat), pick the more likely one and say which in notes. Use common USDA values and normal cooking methods. Do not round up or guess generously. ' +
+      'When the foods are separate (like eggs and toast), make one item for each. When they are one dish (a burrito, a sandwich, soup), make one item. ' +
+      'Reply with ONLY JSON, no other text, in exactly this shape: ' +
+      '{"seen": "one sentence: what you understood", "meal_name": "short name like Banana or Eggs and toast", "items": [{"name": "name of ONE piece or serving, like Banana", "count": 1, "each": "size of ONE piece or serving, like 1 medium (about 118 g) or 1 cup dry (about 80 g)", "calories": 105, "protein_g": 1, "carbs_g": 27, "fat_g": 0, "sugar_g": 14, "fiber_g": 3}], "notes": "one short sentence about what you assumed"}. ' +
+      'count is how many pieces there are (use 1 for things that are not counted, like rice or a bowl of soup). calories, protein_g, carbs_g, fat_g, sugar_g and fiber_g are for ALL of the pieces together, not for one piece. carbs_g already includes sugar_g and fiber_g. Use plain numbers for the number fields. ' +
+      'If the text is not a food or drink, reply {"seen": "", "meal_name": "", "items": [], "notes": "No food found"}. ' +
+      'What the person typed: ' + JSON.stringify(String(q).slice(0, 300));
+  }
+
   async function loadBitmap(file) {
     if (window.createImageBitmap) {
       try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (e) {}
@@ -3025,7 +3247,8 @@
     return { candidates: [{ content: { parts: [{ text: text }] } }] };
   }
 
-  async function callAI(b64, note) {
+  // b64 = the photo; ask = a typed question (then there is no photo)
+  async function callAI(b64, note, ask) {
     if (keyIssue(currentAiKey())) {
       throw friendly('The AI key saved in Settings is not a real key (a Claude key starts with sk-ant-). Open Settings, paste your Claude key, and save.', true);
     }
@@ -3036,17 +3259,14 @@
     const wrongKind = aiModel && (claude ? /^(models\/)?gemini/i.test(aiModel) : /^claude/i.test(aiModel));
     if (aiModel && !wrongKind) models = [aiModel];
     else if (aiGoodModel && (claude ? /^claude/i.test(aiGoodModel) : /^gemini/i.test(aiGoodModel))) models = [aiGoodModel].concat(models.filter(m => m !== aiGoodModel));
-    const prompt = aiPrompt(note);
+    const prompt = ask ? aiTextPrompt(ask) : aiPrompt(note);
     // Claude 5.5 models think for a long time by default, which made photos slow. Ask for no thinking and
     // medium effort; if a model does not accept those settings, send the plain request instead.
     const claudeBody = (m, plain) => {
       const o = {
         model: m,
         max_tokens: 4000,
-        messages: [{ role: 'user', content: [
-          { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b64 } },
-          { type: 'text', text: prompt }
-        ] }]
+        messages: [{ role: 'user', content: (b64 ? [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b64 } }] : []).concat([{ type: 'text', text: prompt }]) }]
       };
       if (!plain) {
         if (/haiku/i.test(m)) o.thinking = { type: 'disabled' };
@@ -3074,7 +3294,7 @@
         'Content-Type': 'application/json',
         'x-goog-api-key': currentAiKey()
       }, JSON.stringify({
-        contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: 'image/jpeg', data: b64 } }] }],
+        contents: [{ parts: b64 ? [{ text: prompt }, { inline_data: { mime_type: 'image/jpeg', data: b64 } }] : [{ text: prompt }] }],
         generationConfig: { response_mime_type: 'application/json', temperature: 0.2 }
       }));
     };
@@ -3162,7 +3382,7 @@
       out.push({
         name: String(it.name || 'Food').slice(0, 60),
         n: n,
-        each: String(it.each || it.amount || '').slice(0, 40),
+        each: String(it.each || it.amount || '').replace(/\s*\(([^)]*)\)/g, ', $1').replace(/^,\s*/, '').slice(0, 40),
         k: k,
         p: round1(p), c: round1(c), f: round1(f),
         s: round1(Math.min(numOr0(it.sugar_g), c)),     // sugar and fiber are part of carbs
@@ -3172,11 +3392,11 @@
     return out;
   }
 
-  function readAiResult(json) {
+  function readAiResult(json, ask) {
     const cand = json && json.candidates && json.candidates[0];
     if (!cand) {
       if (json && json.promptFeedback && json.promptFeedback.blockReason) {
-        throw friendly('The AI would not look at that photo. Try a different one.');
+        throw friendly(ask ? 'The AI would not answer that. Try different words.' : 'The AI would not look at that photo. Try a different one.');
       }
       throw friendly('The AI sent back nothing. Try again.');
     }
@@ -3186,7 +3406,7 @@
     let obj;
     try { obj = parseAiJson(text); } catch (e) { throw friendly('The AI answered in a way I could not read. Try again.'); }
     const items = cleanItems(obj.items);
-    if (items.length === 0) throw friendly('I could not find any food in that photo. Try a closer, brighter one.');
+    if (items.length === 0) throw friendly(ask ? 'I could not find a food in that. Try describing it a little differently, like "1 cup cooked rice".' : 'I could not find any food in that photo. Try a closer, brighter one.');
     return {
       name: String(obj.meal_name || '').slice(0, 80) || items.slice(0, 3).map(i => i.name).join(', '),
       items: items,
@@ -3735,6 +3955,150 @@
     st.textContent = 'Tap Done (or Cancel) on the item you are editing first.';
     return true;
   }
+
+  // ---------- Ask AI from the search bar ----------
+  // Type anything (banana, a brand, a cup of oats), the AI answers with calories and macros, then Add.
+  let tAi = null;            // { q, result, scale } for the answer on screen
+  let tAiBusy = false, tAiSeq = 0;
+
+  function tAiClear() {
+    tAi = null;
+    tAiSeq++;
+    tAiBusy = false;
+    $('tAiBox').style.display = 'none';
+    $('tAiStatus').textContent = '';
+    $('tAiStatus').className = '';
+    $('askAiBtn').disabled = false;
+  }
+
+  function tAiMessage(text, isErr, settingsLink) {
+    const st = $('tAiStatus');
+    st.className = isErr ? 'err' : '';
+    st.textContent = text;
+    if (settingsLink) {
+      st.appendChild(document.createTextNode(' '));
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'link';
+      b.textContent = 'Open Settings';
+      b.onclick = () => { openSettings('ai'); $('ddKey').open = true; };
+      st.appendChild(b);
+    }
+  }
+
+  function drawTAi() {
+    const s = tAi;
+    if (!s || !s.result) { $('tAiBox').style.display = 'none'; return; }
+    const r = s.result;
+    $('tAiBox').style.display = 'block';
+    $('tAiName').textContent = r.name;
+    const ul = $('tAiItems');
+    ul.innerHTML = '';
+    r.items.forEach((it, idx) => {
+      const li = document.createElement('li');
+      const a = aiAmounts(it, s.scale);
+      const span = document.createElement('span');
+      span.textContent = aiLabel(it);
+      const mac = document.createElement('div');
+      mac.className = 'macros';
+      mac.textContent = a.k + ' cal  P ' + a.p + 'g  C ' + a.c + 'g  F ' + a.f + 'g  Sugar ' + a.s + 'g  Fiber ' + a.fi + 'g';
+      span.appendChild(mac);
+      li.appendChild(span);
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.textContent = 'X';
+      del.className = 'del';
+      del.setAttribute('aria-label', 'Remove ' + it.name);
+      del.onclick = () => {
+        r.items.splice(idx, 1);
+        if (!r.items.length) { tAiClear(); tAiMessage('Everything was removed. Ask again or search.', false); }
+        else drawTAi();
+      };
+      li.appendChild(del);
+      ul.appendChild(li);
+    });
+    const sc = $('tAiScale');
+    sc.innerHTML = '';
+    [0.5, 0.75, 1, 1.25, 1.5, 2].forEach(v => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'gray' + (v === s.scale ? ' on' : '');
+      b.textContent = v + 'x';
+      b.onclick = () => { s.scale = v; drawTAi(); };
+      sc.appendChild(b);
+    });
+    const t = aiTotals(r, s.scale);
+    $('tAiTotal').textContent = 'Total: ' + t.k + ' cal - P ' + t.p + 'g, C ' + t.c + 'g, F ' + t.f + 'g (sugar ' + t.s + 'g, fiber ' + t.fi + 'g)';
+    $('tAiNotes').textContent = r.notes ? 'AI note: ' + r.notes : '';
+    const many = r.items.length > 1;
+    $('tAiAdd').textContent = many ? 'Add all as one meal' : 'Add';
+    $('tAiAddItems').style.display = many ? '' : 'none';
+  }
+
+  async function askAi() {
+    if (tAiBusy) return;
+    const q = $('query').value.trim();
+    // a new question replaces whatever the search or the last answer showed
+    $('results').innerHTML = '';
+    $('status').textContent = '';
+    $('pickBox').style.display = 'none';
+    tAiClear();
+    if (!q) { tAiMessage('Type what you ate first, like "a cup of oats" or "banana".', true); return; }
+    if (!currentAiKey()) { tAiMessage('To use Ask AI, add an AI key in Settings first.', true, true); return; }
+    const seq = ++tAiSeq;
+    tAiBusy = true;
+    $('askAiBtn').disabled = true;
+    tAiMessage('Asking the AI...', false);
+    const slow = setTimeout(() => { if (seq === tAiSeq) tAiMessage('Still working... this can take up to a minute.', false); }, AI_SLOW_MS);
+    try {
+      const json = await callAI(null, '', q);
+      if (seq !== tAiSeq) return;
+      const result = readAiResult(json, q);
+      tAi = { q: q, result: result, scale: 1 };
+      tAiMessage('', false);
+      drawTAi();
+      $('tAiBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } catch (e) {
+      if (seq !== tAiSeq) return;
+      tAiMessage((e && e.friendly) ? e.message : 'The AI did not work. Try again.', true, !!(e && e.needsModel));
+    } finally {
+      clearTimeout(slow);
+      if (seq === tAiSeq) { tAiBusy = false; $('askAiBtn').disabled = false; }
+    }
+  }
+
+  function tAiScaleText(s) { return s.scale !== 1 ? ' ' + s.scale + 'x' : ''; }
+
+  $('askAiBtn').onclick = askAi;
+  $('menuAskAi').onclick = () => {
+    const q = $('menuQuery').value.trim();
+    openPane('search');
+    if (q) { $('query').value = q; askAi(); }
+    else tAiMessage('Type what you ate, like "a cup of oats", then tap Ask AI.', false);
+  };
+  $('tAiAdd').onclick = () => {
+    const s = tAi;
+    if (!s || !s.result) return;
+    const r = s.result;
+    const tot = aiTotals(r, s.scale);
+    const name = r.items.length === 1 ? aiLabel(r.items[0]) + ' - AI estimate' + tAiScaleText(s) : r.name + ' (AI estimate' + (s.scale !== 1 ? ', ' + s.scale + 'x' : '') + ')';
+    if (logItem(name, tot, true) === null) return;
+    resetPicker();
+    showMsg('Added ' + name + ' (' + tot.k + ' cal) to ' + mealLabel(currentMeal) + '.');
+  };
+  $('tAiAddItems').onclick = () => {
+    const s = tAi;
+    if (!s || !s.result) return;
+    const n = s.result.items.length;
+    let sum = 0;
+    s.result.items.forEach(it => {
+      const a = aiAmounts(it, s.scale);
+      sum += a.k;
+      logItem(aiLabel(it) + ' - AI estimate' + tAiScaleText(s), a, true);
+    });
+    resetPicker();
+    showMsg('Added ' + n + (n === 1 ? ' item' : ' items') + ' (' + sum + ' cal) to ' + mealLabel(currentMeal) + '.');
+  };
 
   // ---------- Barcodes ----------
 
@@ -4339,7 +4703,7 @@
     if (setupLook === 'pop') {
       v.classList.add('asPop');
       v.style.display = 'flex';
-      window.scrollTo(0, 0);
+      toTop();
     } else {
       v.classList.remove('asPop');
       showView('setup');
@@ -4358,7 +4722,7 @@
     setupSt.step = 'form';
     $('setupErr').textContent = '';
     drawSetup();
-    window.scrollTo(0, 0);
+    toTop();
   }
 
   function setSetupUnit(newU) {
@@ -4455,12 +4819,17 @@
     $('setupErr').textContent = '';
     drawSetup();
   });
-  $('setupBack').onclick = () => { setupSt.step = 'pick'; $('setupErr').textContent = ''; drawSetup(); window.scrollTo(0, 0); };
+  $('setupBack').onclick = () => { setupSt.step = 'pick'; $('setupErr').textContent = ''; drawSetup(); toTop(); };
   Array.prototype.forEach.call($('setupUnit').children, b => { b.onclick = () => setSetupUnit(b.getAttribute('data-v')); });
   Array.prototype.forEach.call($('setupSex').children, b => { b.onclick = () => { setupSt.sex = b.getAttribute('data-v'); $('setupErr').textContent = ''; drawSetup(); }; });
   ACTIVITY.forEach(a => { const o = document.createElement('option'); o.value = a[0]; o.textContent = a[1]; $('setupAct').appendChild(o); });
   ['setupW', 'setupFt', 'setupIn', 'setupCm', 'setupAge'].forEach(id => $(id).addEventListener('input', () => { $('setupErr').textContent = ''; drawSetup(); }));
   $('setupAct').addEventListener('change', drawSetup);
+  $('lockSel').onchange = () => {
+    try { localStorage.setItem('portraitLock', $('lockSel').value); } catch (e) {}
+    applyLock();
+    toTop();
+  };
   $('themeSel').onchange = () => {
     try { localStorage.setItem('theme', $('themeSel').value); } catch (e) {}
     applyTheme();
