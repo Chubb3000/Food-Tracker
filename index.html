@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Food Tracker</title>
 <meta name="theme-color" content="#121614">
-<meta name="build" content="20261210132053">
+<meta name="build" content="20261210134245">
 <script>
   // Dark mode: runs before the page paints so there is no white flash.
   function themeChoice() {
@@ -13,39 +13,41 @@
     return 'dark';   // dark unless the person chose something else in Settings
   }
   // Portrait lock. iPhone Safari does not let websites lock the screen, so when a phone is turned
-  // sideways the whole page is turned back the other way and keeps looking like portrait.
+  // sideways the page is turned back the other way and keeps looking like portrait.
+  // The turning itself is done by CSS (see "lockOk"), so it happens in the same instant the screen turns.
+  // This script only says whether the lock is on (and for which way the phone is turned).
   function lockChoice() {
     try { return localStorage.getItem('portraitLock') === 'off' ? 'off' : 'on'; } catch (e) {}
     return 'on';
   }
   function applyLock() {
-    var de = document.documentElement;
-    var on = false, right = false, w = window.innerWidth, h = window.innerHeight;
+    var de = document.documentElement, ok = false, right = false;
     try {
       var phone = Math.min(screen.width, screen.height) <= 500;
       var touch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+      ok = lockChoice() === 'on' && phone && touch;
       var ang = typeof window.orientation === 'number' ? window.orientation : (screen.orientation && typeof screen.orientation.angle === 'number' ? screen.orientation.angle : 0);
-      var sideways = ang === 90 || ang === -90 || ang === 270 || ang === -270;
-      if (lockChoice() === 'on' && phone && touch && sideways && w > h) {
-        on = true;
-        right = ang === -90 || ang === 270;
-      }
+      right = ang === -90 || ang === 270;
     } catch (e) {}
-    if (on) {
-      de.style.setProperty('--rw', h + 'px');
-      de.style.setProperty('--rh', w + 'px');
-      de.style.setProperty('--vh', (w / 100) + 'px');
-    } else {
-      de.style.removeProperty('--vh');
-    }
-    de.classList.toggle('lockRot', on);
-    de.classList.toggle('rotR', on && right);
-    de.classList.toggle('rotL', on && !right);
+    de.classList.toggle('lockOk', ok);
+    de.classList.toggle('rotR', right);
+    de.classList.toggle('rotL', !right);
+  }
+  // iPhones report the new direction a moment after the turn, so keep checking for about a second
+  var lockPoll = null;
+  function lockSoon() {
+    applyLock();
+    if (lockPoll) clearInterval(lockPoll);
+    var n = 0;
+    lockPoll = setInterval(function () {
+      applyLock();
+      if (++n >= 20) { clearInterval(lockPoll); lockPoll = null; }
+    }, 50);
   }
   applyLock();
-  window.addEventListener('resize', applyLock);
-  window.addEventListener('orientationchange', function () { applyLock(); setTimeout(applyLock, 300); });
-  try { if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', function () { applyLock(); setTimeout(applyLock, 300); }); } catch (e) {}
+  window.addEventListener('resize', lockSoon);
+  window.addEventListener('orientationchange', lockSoon);
+  try { if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', lockSoon); } catch (e) {}
   function applyTheme() {
     var t = themeChoice();
     var dark = t === 'dark' || (t === 'auto' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
@@ -116,11 +118,14 @@
   * { box-sizing: border-box; }
   body { font-family: -apple-system, Arial, sans-serif; max-width: 500px; margin: 0 auto; padding: 16px; background: var(--bg); color: var(--text); }
   /* Portrait lock: a phone turned sideways. The page is made portrait-sized and turned back so it stays upright against the phone. */
-  html.lockRot { overflow: hidden; background: var(--bg); }
-  html.lockRot body { position: fixed; left: 0; top: 0; width: var(--rw); height: var(--rh); max-width: none; margin: 0; padding: 0; overflow: hidden; transform-origin: 0 0; }
-  html.lockRot.rotL body { transform: translateY(var(--rw)) rotate(-90deg); }
-  html.lockRot.rotR body { transform: translateX(var(--rh)) rotate(90deg); }
-  html.lockRot #appScroll { height: 100%; box-sizing: border-box; max-width: 500px; margin: 0 auto; padding: 16px; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  @media (orientation: landscape) and (min-aspect-ratio: 3/2) {
+    html.lockOk { --rw: 100vh; --rh: 100vw; --vh: 1vw; overflow: hidden; background: var(--bg); }
+    @supports (height: 100dvh) { html.lockOk { --rw: 100dvh; } }
+    html.lockOk body { position: fixed; left: 0; top: 0; width: var(--rw); height: var(--rh); max-width: none; margin: 0; padding: 0; overflow: hidden; transform-origin: 0 0; will-change: transform; }
+    html.lockOk.rotL body { transform: translateY(var(--rw)) rotate(-90deg); }
+    html.lockOk.rotR body { transform: translateX(var(--rh)) rotate(90deg); }
+    html.lockOk #appScroll { height: 100%; box-sizing: border-box; max-width: 500px; margin: 0 auto; padding: 16px; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  }
   h2 { margin: 8px 0 12px; }
   h3 { margin: 16px 0 8px; }
 
