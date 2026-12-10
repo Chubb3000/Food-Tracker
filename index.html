@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Food Tracker</title>
 <meta name="theme-color" content="#121614">
-<meta name="build" content="20261129163304">
+<meta name="build" content="20261210110555">
 <script>
   // Dark mode: runs before the page paints so there is no white flash.
   function themeChoice() {
@@ -64,7 +64,7 @@
     --bg: #f4f6f8; --card: #ffffff; --card2: #f4f6f8; --text: #111111;
     --muted: #666666; --muted2: #555555; --faint: #777777; --faint2: #888888;
     --border: #cccccc; --track: #e3e8e3; --tab: #dfe5df; --prog: #dfe3e6; --input: #ffffff;
-    --green-text: #2e7d32; --blue-text: #1565c0; --red-text: #c62828;
+    --green-text: #2e7d32; --blue-text: #1565c0; --red-text: #c62828; --amber-text: #9a4500;
     --okbg: #e8f5e9; --oktext: #1b5e20; --aibox: #eef3fb;
     --tracked: #c8e6c9; --trackedb: #81c784; --shadow: rgba(0,0,0,0.3);
   }
@@ -73,7 +73,7 @@
     --bg: #121614; --card: #1e2421; --card2: #161b18; --text: #e8ece9;
     --muted: #aab3ad; --muted2: #b4bcb7; --faint: #8f9a93; --faint2: #8a948d;
     --border: #47504a; --track: #343c37; --tab: #2b332e; --prog: #343c37; --input: #262d29;
-    --green-text: #66bb6a; --blue-text: #64b5f6; --red-text: #ef9a9a;
+    --green-text: #66bb6a; --blue-text: #64b5f6; --red-text: #ef9a9a; --amber-text: #ffb74d;
     --okbg: #1c3320; --oktext: #a5d6a7; --aibox: #1b2635;
     --tracked: #264d2b; --trackedb: #3e7d44; --shadow: rgba(0,0,0,0.6);
   }
@@ -228,10 +228,21 @@
   .calgrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-bottom: 10px; }
   .calhead { text-align: center; color: var(--muted); font-size: 0.8em; padding: 4px 0; }
   button.calday { padding: 6px 0; min-height: 52px; background: var(--card); color: var(--text); border: 1px solid var(--track); border-radius: 8px; font-size: 0.95em; display: flex; flex-direction: column; align-items: center; gap: 2px; }
-  button.calday small { font-size: 0.7em; color: var(--muted2); }
+  button.calday small { font-size: 0.7em; color: var(--muted2); line-height: 1.15; }
   button.calday.tracked { background: var(--tracked); border-color: var(--trackedb); }
-  button.calday.over small { color: var(--red-text); font-weight: 700; }
+  button.calday.full { min-height: 60px; }
+  button.calday small.ok { color: var(--green-text); font-weight: 700; }
+  button.calday small.over { color: var(--red-text); font-weight: 700; }
+  button.calday small.under { color: var(--amber-text); font-weight: 700; }
+  button.calday.tracked small.ok { color: var(--oktext); }
+  html:not([data-theme="dark"]) button.calday.tracked small.over { color: #b71c1c; }
+  html[data-theme="dark"] button.calday.tracked small.over { color: #ffb4b4; }
+  button.calday.inc { background: var(--card); border: 1px dashed var(--border); }
+  button.calday.inc small { font-size: 0.55em; font-weight: 600; letter-spacing: -0.02em; color: var(--muted2); }
   button.calday.today { outline: 2px solid var(--blue-text); }
+  #calLegend .lgOk { color: var(--green-text); font-weight: 700; }
+  #calLegend .lgOver { color: var(--red-text); font-weight: 700; }
+  #calLegend .lgUnder { color: var(--amber-text); font-weight: 700; }
 
   /* photo AI */
   #photoNote { width: 100%; margin-bottom: 8px; padding: 10px; font-size: 1em; font-family: inherit; border: 1px solid var(--border); border-radius: 8px; resize: vertical; min-height: 64px; background: var(--input); color: var(--text); }
@@ -258,6 +269,8 @@
   #aiBox li.aiEdit .aiBtns { margin-top: 8px; }
   #aiBox li.aiEdit .err { color: var(--red-text); font-size: 0.9em; margin-top: 6px; }
   #aiScale { flex-wrap: wrap; margin-bottom: 8px; }
+  /* Looks like a password box but is not one, so Chrome and Safari never fill a saved password into it */
+  #aiKey { -webkit-text-security: disc; text-security: disc; }
   #plateTabs { display: none; gap: 8px; overflow-x: auto; margin: 0 0 10px; padding-bottom: 2px; }
   #aiBox .plateTab { position: relative; flex: 0 0 auto; width: 60px; height: 60px; padding: 0; margin: 0; border: 3px solid transparent; border-radius: 12px; overflow: hidden; background: var(--card); }
   #aiBox .plateTab.on { border-color: #1565c0; }
@@ -287,7 +300,6 @@
   #wRange button { padding: 6px 12px; font-size: 0.9em; }
   #wRange button.on { background: #1565c0; }
   button.calday { position: relative; }
-  .calday .chk { color: var(--green-text); font-weight: 700; font-size: 1.25em; line-height: 1; margin-right: 2px; }
   .calday .wlog { position: absolute; top: 7px; left: 6px; width: 7px; height: 7px; border-radius: 50%; background: #1565c0; }
   .meal-head .sub.plan { color: var(--green-text); }
   .meal-head .sub.plan.next { font-weight: 700; }
@@ -479,7 +491,7 @@
     <div class="calgrid" id="calGrid"></div>
     <div class="fine" id="calStatus"></div>
     <div class="bars" id="calSummary"></div>
-    <div class="fine">A check mark means food was logged that day. A blue dot means your weight was logged. Tap any day to see or edit it.</div>
+    <div class="fine" id="calLegend">Each day shows calories on top and protein under it. <span class="lgOk">Green</span> is inside your goal range, <span class="lgOver">red</span> is over it and <span class="lgUnder">orange</span> is under it. <strong>Incomplete</strong> means fewer than 2 of Breakfast, Lunch and Dinner were logged, so that day is left out of the monthly average. A blue dot means your weight was logged. Tap any day to see or edit it.</div>
   </div>
 
   <!-- WEIGHT -->
@@ -539,7 +551,7 @@
         <summary>AI key</summary>
         <div class="ddBody">
           <div class="fine">Photo AI needs an AI key. Free: a Gemini key from aistudio.google.com/apikey (it can be busy, and Google may use your photos). Steadier: a Claude key from platform.claude.com, which starts with sk-ant- and costs about a cent or less per photo. It is billed separately from a Claude subscription. Paste either key below. It is saved only to your account.</div>
-          <div class="field"><label for="aiKey">AI key (Gemini or Claude)</label><input id="aiKey" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+          <div class="field"><label for="aiKey">AI key (Gemini or Claude)</label><input id="aiKey" name="ai-key-not-a-password" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-form-type="other"></div>
           <div class="fine" id="aiKeyKind" style="margin-top:-6px"></div>
           <div class="field" id="aiModelWrap" style="display:none"><label for="aiModel">AI model name (leave blank for automatic)</label><input id="aiModel" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
         </div>
@@ -1472,8 +1484,13 @@
     $('gFi').value = goals.fi;
     $('unitSel').value = unit;
     $('themeSel').value = themeChoice();
-    $('aiKey').value = aiKey;
+    const junkKey = !!aiKey && !!keyIssue(aiKey);
+    $('aiKey').value = junkKey ? '' : aiKey;
     updateKeyKind();
+    if (junkKey) {
+      $('aiKeyKind').textContent = 'The key saved here before was not a real AI key, so the box is empty. Paste your Claude key (it starts with sk-ant-) and tap Save settings.';
+      $('aiKeyKind').style.color = 'var(--red-text)';
+    }
     $('aiModel').value = aiModel;
     $('aiModelWrap').style.display = (aiModel || showModelBox) ? 'block' : 'none';
     $('shareErr').textContent = '';
@@ -1502,6 +1519,13 @@
   }
 
   function saveGoals() {
+    if (keyIssue($('aiKey').value.trim())) {
+      showSettingsTab('ai');
+      $('ddKey').open = true;
+      updateKeyKind();
+      $('aiKey').focus();
+      return;
+    }
     const next = {};
     ['calMin', 'calMax', 'pMin', 'pMax', 'cMin', 'cMax', 'fMin', 'fMax', 's', 'fi'].forEach(k => {
       const n = numOrNull('g' + k.charAt(0).toUpperCase() + k.slice(1));
@@ -1774,6 +1798,22 @@
     listenMonth();
   }
 
+  // A day counts as complete when at least 2 of the 3 main meals have food logged (Extra does not count).
+  const MAIN_MEALS = ['breakfast', 'lunch', 'dinner'];
+  function dayComplete(info) {
+    return !!info && MAIN_MEALS.filter(m => info.meals && info.meals[m]).length >= 2;
+  }
+
+  // 'under' / 'ok' / 'over' against a goal range, or 'none' when there is no goal
+  function rangeState(value, lo, hi) {
+    lo = Number(lo) || 0;
+    hi = Number(hi) || 0;
+    if (lo <= 0 && hi <= 0) return 'none';
+    if (lo > 0 && value < lo) return 'under';
+    if (hi > 0 && value > hi) return 'over';
+    return 'ok';
+  }
+
   function listenMonth() {
     stopMonth();
     monthDays = {};
@@ -1786,9 +1826,11 @@
       snap.forEach(d => {
         const it = d.data();
         const k = keyOf(new Date(it.t));
-        if (!days[k]) days[k] = { cals: 0, n: 0 };
+        if (!days[k]) days[k] = { cals: 0, p: 0, n: 0, meals: {} };
         days[k].cals += Number(it.cals) || 0;
+        days[k].p += Number(it.p) || 0;
         days[k].n += 1;
+        if (MAIN_MEALS.indexOf(it.meal) !== -1) days[k].meals[it.meal] = true;
       });
       monthDays = days;
       $('calStatus').textContent = '';
@@ -1811,7 +1853,7 @@
     for (let i = 0; i < first; i++) grid.appendChild(document.createElement('div'));
     const count = new Date(calYear, calMonth + 1, 0).getDate();
     const tk = todayKey();
-    let tracked = 0, sum = 0;
+    let tracked = 0, done = 0, sumC = 0, sumP = 0;
     const wdays = {};
     weights.forEach(w => { wdays[w.date] = true; });
     for (let d = 1; d <= count; d++) {
@@ -1820,24 +1862,38 @@
       const b = document.createElement('button');
       b.type = 'button';
       let cls = 'calday';
+      const full = !!info && dayComplete(info);
+      let calState = '', pState = '';
       if (info) {
         cls += ' tracked';
         tracked++;
-        sum += info.cals;
-        if (goals.calMax > 0 && info.cals > goals.calMax) cls += ' over';
+        if (full) {
+          cls += ' full';
+          done++;
+          sumC += info.cals;
+          sumP += info.p;
+          calState = rangeState(info.cals, goals.calMin, goals.calMax);
+          pState = rangeState(info.p, goals.pMin, goals.pMax);
+        } else {
+          cls += ' inc';
+        }
       }
       if (key === tk) cls += ' today';
       b.className = cls;
       b.appendChild(document.createTextNode(String(d)));
-      if (info) {
-        const chk = document.createElement('span');
-        chk.className = 'chk';
-        chk.setAttribute('aria-hidden', 'true');
-        chk.textContent = '\u2713';
-        const small = document.createElement('small');
-        small.appendChild(chk);
-        small.appendChild(document.createTextNode(String(Math.round(info.cals))));
-        b.appendChild(small);
+      if (info && full) {
+        const s1 = document.createElement('small');
+        s1.className = calState;
+        s1.textContent = String(Math.round(info.cals));
+        b.appendChild(s1);
+        const s2 = document.createElement('small');
+        s2.className = pState;
+        s2.textContent = Math.round(info.p) + 'g';
+        b.appendChild(s2);
+      } else if (info) {
+        const s = document.createElement('small');
+        s.textContent = 'Incomplete';
+        b.appendChild(s);
       }
       if (wdays[key]) {
         const dot = document.createElement('span');
@@ -1845,7 +1901,13 @@
         dot.setAttribute('aria-hidden', 'true');
         b.appendChild(dot);
       }
-      b.setAttribute('aria-label', prettyDay(key) + (info ? ', ' + Math.round(info.cals) + ' calories logged' : ', nothing logged') + (wdays[key] ? ', weight logged' : ''));
+      const word = (st) => st === 'over' ? 'over' : (st === 'under' ? 'under' : 'in range');
+      let label = prettyDay(key);
+      if (!info) label += ', nothing logged';
+      else if (!full) label += ', incomplete, ' + Math.round(info.cals) + ' calories logged, not counted in the average';
+      else label += ', ' + Math.round(info.cals) + ' calories' + (calState === 'none' ? '' : ' (' + word(calState) + ')') + ', ' + Math.round(info.p) + ' grams protein' + (pState === 'none' ? '' : ' (' + word(pState) + ')');
+      if (wdays[key]) label += ', weight logged';
+      b.setAttribute('aria-label', label);
       b.disabled = key > tk;
       b.onclick = () => {
         changeDay(key);
@@ -1855,9 +1917,12 @@
     }
     const now = new Date();
     $('calNext').disabled = (calYear > now.getFullYear()) || (calYear === now.getFullYear() && calMonth >= now.getMonth());
-    $('calSummary').textContent = tracked === 0
-      ? 'No days logged this month yet.'
-      : 'Logged ' + tracked + (tracked === 1 ? ' day' : ' days') + ' this month. Average ' + Math.round(sum / tracked) + ' cal on those days.';
+    const skipped = tracked - done;
+    let sum = '';
+    if (tracked === 0) sum = 'No days logged this month yet.';
+    else if (done === 0) sum = 'No complete days this month yet, so there is no average. ' + skipped + (skipped === 1 ? ' day is' : ' days are') + ' incomplete.';
+    else sum = 'Average ' + Math.round(sumC / done) + ' cal and ' + Math.round(sumP / done) + ' g protein over ' + done + ' complete ' + (done === 1 ? 'day' : 'days') + '.' + (skipped ? ' ' + skipped + (skipped === 1 ? ' incomplete day is' : ' incomplete days are') + ' not counted.' : '');
+    $('calSummary').textContent = sum;
   }
 
   // ---------- Weight ----------
@@ -2729,11 +2794,23 @@
 
   function currentAiKey() { return aiKey || sharedKey; }
 
+  // A real key starts with sk-ant- (Claude) or AIza (Google). Anything else was pasted or filled in by mistake.
+  function keyIssue(k) {
+    if (!k) return '';
+    if (/\s/.test(k) || !/^(sk-ant-|AIza)/i.test(k)) {
+      return 'That does not look like an AI key. A Claude key starts with sk-ant- and a Google key starts with AIza. Clear the box and paste it again.';
+    }
+    return '';
+  }
+
   // Tells the person which AI the key in the box will use
   function updateKeyKind() {
     const k = $('aiKey').value.trim();
     const el = $('aiKeyKind');
+    el.style.color = '';
     if (!k) { el.textContent = ''; return; }
+    const bad = keyIssue(k);
+    if (bad) { el.textContent = bad; el.style.color = 'var(--red-text)'; return; }
     el.textContent = /^sk-ant-/i.test(k)
       ? 'This is a Claude key. Photos will use Claude.'
       : 'This is NOT a Claude key (those start with sk-ant-). Photos will use the free Google AI, which hits its limit often.';
@@ -2795,11 +2872,13 @@
     if (sharedEmails.indexOf(em) !== -1) { $('shareErr').textContent = 'That friend is already approved.'; return; }
     const key = ownKeyNow();
     if (!key) { $('shareErr').textContent = 'Paste your own AI key above and save it first. That is the key that gets shared.'; return; }
+    if (keyIssue(key)) { $('shareErr').textContent = keyIssue(key); return; }
     writeShare(key, sharedEmails.concat([em])).then(() => { if (!$('shareErr').textContent) $('shareEmail').value = ''; });
   };
   $('shareUpdate').onclick = () => {
     const key = ownKeyNow();
     if (!key) { $('shareErr').textContent = 'Paste your own AI key above and save it first.'; return; }
+    if (keyIssue(key)) { $('shareErr').textContent = keyIssue(key); return; }
     writeShare(key, sharedEmails);
   };
   $('shareStop').onclick = () => {
@@ -2947,6 +3026,9 @@
   }
 
   async function callAI(b64, note) {
+    if (keyIssue(currentAiKey())) {
+      throw friendly('The AI key saved in Settings is not a real key (a Claude key starts with sk-ant-). Open Settings, paste your Claude key, and save.', true);
+    }
     const claude = aiProvider() === 'claude';
     const who = claude ? 'Claude' : 'Google';
     const all = claude ? CLAUDE_MODELS : AI_MODELS;
