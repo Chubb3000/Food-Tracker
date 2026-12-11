@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Food Tracker</title>
 <meta name="theme-color" content="#121614">
-<meta name="build" content="20261211144756">
+<meta name="build" content="20261211154529">
 <script>
   // Dark mode: runs before the page paints so there is no white flash.
   function themeChoice() {
@@ -178,7 +178,8 @@
   .meal li .faceBtn { margin: 0 2px 0 4px; }
   .meal li .whyline { flex: 0 0 100%; margin-top: 2px; }
   .meal-head button.addBtn { white-space: nowrap; flex: 0 0 auto; }
-  #faceNote:empty { display: none; }
+  .tip { background: var(--card); border-radius: 12px; padding: 12px 14px; margin: 14px 0 4px; font-size: 0.95em; color: var(--muted2); line-height: 1.4; }
+  .tip strong { display: block; color: var(--text); margin-bottom: 2px; }
   button.total { flex: 1; display: block; background: #2e7d32; color: white; text-align: center; padding: 14px; border-radius: 12px; font-size: 1.4em; font-family: inherit; border: none; cursor: pointer; }
   button.total small { display: block; font-size: 0.6em; margin-top: 6px; opacity: 0.9; }
   button.gear { width: 48px; font-size: 1.3em; background: #607d8b; border-radius: 10px; padding: 0; }
@@ -454,9 +455,7 @@
     <div class="bars" id="bars"></div>
     <div class="fine" id="barsNote"></div>
     <div id="meals"></div>
-    <div class="fine" id="faceNote"></div>
-    <div class="fine" id="editHint" style="display:none">Tip: tap a food to change how many you had or edit its numbers.</div>
-    <div class="fine" id="planNote"></div>
+    <div class="tip" id="tipBox" role="note"><strong>Tip</strong> <span id="tipText"></span></div>
   </div>
 
   <!-- ADD FOOD -->
@@ -1540,6 +1539,7 @@
 
   function goHome() {
     waterMode = false;
+    newTip();
     render();
     showView('home');
   }
@@ -1901,6 +1901,65 @@
   }
 
 
+
+  // ---------- Tips ----------
+  // One tip at the bottom of the log. It changes when the app is opened or refreshed, when you come back to it, and when you return to the log.
+  const TIPS = [
+    'Faces: green is healthy, orange is mid, red is really bad. Tap a face to see why. It is a simple guide from protein, fiber, sugar and portion size, not medical advice.',
+    'Open a meal to see a face for each food. Tap any face to see why it got that score.',
+    'Tap a food inside a meal to change how many you had or edit its numbers.',
+    'Meal targets split your remaining calories across the meals left. About 10% is kept for snacks, and Extra shows what is left after dinner.',
+    'Taking a photo? Put your hand or a fork next to the food. It gives the AI something to compare the size with, so the estimate is more accurate.',
+    'For photos, shoot from above in good light with the whole plate in the frame.',
+    'Several plates? Take one photo per plate. Each one gets its own estimate.',
+    'In the photo box you can type a note, like "2 eggs and 3 sausage links". The AI trusts your note over what it thinks it sees.',
+    'Ask AI understands plain words. Try "a cup of oats", "banana" or a brand name.',
+    'Scan a barcode for packaged food. If the numbers look wrong, tap "Numbers wrong? Fix them" and the app remembers them for next time.',
+    'Water: open the Water tab and tap +8 oz, or scan a bottle. Coffee and tea logged in a meal count toward your water too.',
+    'Your water goal comes from your weight and height. You can set your own in Settings under Calories.',
+    'A calendar day counts as complete when you log at least 2 of Breakfast, Lunch and Dinner. Incomplete days are left out of your monthly average.',
+    'Log your weight on the Weight tab. Your automatic water goal follows your newest weight.',
+    'Every place you type an amount has a unit box: grams or ounces for foods, fl oz, ml or cups for drinks. The app remembers your last choice.',
+    'Your goals are ranges. The little line on each bar marks the low end of your range.',
+    'Tap Carbs on the bars to see your sugar and fiber.',
+    'Aim for protein at every meal. It keeps you full longer and helps protect your muscle.',
+    'Fill half your plate with vegetables. They add volume and fiber for few calories.',
+    'A glass of water before a meal is an easy habit. Sometimes thirst feels like hunger.',
+    'Eat slowly. Fullness takes a little while to catch up, so slowing down helps you stop at enough.',
+    'Choose whole foods most of the time: fruit, vegetables, beans, whole grains, eggs, fish and lean meat.',
+    'Fiber keeps you full. Beans, oats, berries and vegetables are easy ways to add it.',
+    'Liquid calories add up fast. Swap sugary drinks for water, sparkling water or unsweetened tea.',
+    'Check the serving size on the label first. A small bottle can hold 2 servings.',
+    'Plan your next meal before you are hungry. It is much easier to choose well.',
+    'Do not shop hungry, and bring a list.',
+    'A smaller plate or bowl makes a normal portion look bigger.',
+    'Short on sleep? You may feel hungrier the next day. Aim for 7 to 9 hours.',
+    'Keep fruit handy for snacks. Nuts are great too, but they are calorie dense, so measure them.',
+    'Pair a snack with protein or fiber, like an apple with peanut butter or yogurt with berries.',
+    'Oils, sauces and dressings add calories quietly. Log them too.',
+    'A kitchen scale and grams is the most accurate way to log food at home.',
+    'Log the imperfect days too. They show the true picture and still count.',
+    'Cook extra and keep leftovers. Healthy meals are easier when they are already made.',
+    'Try for different colors on your plate. Different colors usually mean different nutrients.'
+  ];
+  let tipIdx = -1, tipStart = -1;
+  function newTip() {
+    const el = $('tipText');
+    if (!el) return;
+    if (tipStart < 0) {
+      // the tip the last visit ended on: never start this visit with it again
+      let last = -1;
+      try { last = Number(localStorage.getItem('tipLast')); } catch (e) {}
+      tipStart = (isFinite(last) && last >= 0) ? last : -1;
+      tipIdx = tipStart;
+    }
+    let i = 0;
+    for (let k = 0; k < 30; k++) { i = Math.floor(Math.random() * TIPS.length); if (i !== tipIdx && i !== tipStart) break; }
+    tipIdx = i;
+    el.textContent = TIPS[i];
+    try { localStorage.setItem('tipLast', String(i)); } catch (e) {}
+  }
+
   // ---------- Water ----------
   // Water is logged as small entries with meal 'water' and ml. Drinks that are mainly water (water, coffee, tea,
   // seltzer, diet soda, broth) logged in a meal count too, using the amount saved with the food (w, in ml).
@@ -1985,36 +2044,39 @@
     const goalMl = waterGoalMl();
     const goalD = Math.max(1, Math.round(mlIn(goalMl, u)));
     const count = wlist.length + drinks.length;
-    const open = !!openMeals.water && count > 0;
+    const open = !!openMeals.water;
 
     const card = document.createElement('div');
     card.className = 'meal water';
     card.id = 'waterCard';
     const head = document.createElement('div');
     head.className = 'meal-head';
-    let title;
-    if (count > 0) {
-      title = document.createElement('button');
-      title.type = 'button';
-      title.setAttribute('aria-expanded', open ? 'true' : 'false');
-      title.onclick = () => { openMeals.water = !openMeals.water; render(); };
-      const chev = document.createElement('span');
-      chev.className = 'chev';
-      chev.textContent = open ? '\u25BE' : '\u25B8';
-      title.appendChild(chev);
-    } else {
-      title = document.createElement('div');
-    }
+    const title = document.createElement('button');
+    title.type = 'button';
+    title.setAttribute('aria-expanded', open ? 'true' : 'false');
+    title.onclick = () => { openMeals.water = !openMeals.water; render(); };
+    const chev = document.createElement('span');
+    chev.className = 'chev';
+    chev.textContent = open ? '\u25BE' : '\u25B8';
+    title.appendChild(chev);
     title.className = 'mealtoggle';
     const strong = document.createElement('strong');
     strong.textContent = 'Water';
     const sub = document.createElement('span');
     sub.className = 'sub';
-    sub.textContent = waterText(total, u) + (count > 0 ? ' \u00B7 ' + count + (count === 1 ? ' drink' : ' drinks') : '');
+    sub.textContent = waterText(total, u) + ' of ' + waterText(goalMl, u) + (count > 0 ? ' \u00B7 ' + count + (count === 1 ? ' drink' : ' drinks') : '');
     title.appendChild(strong);
     title.appendChild(sub);
     head.appendChild(title);
+    const addB = document.createElement('button');
+    addB.type = 'button';
+    addB.className = 'addBtn';
+    addB.id = 'waterAddBtn';
+    addB.textContent = '+ Add';
+    addB.onclick = () => { openMeals.water = true; render(); const q = $('waterIn'); if (q) q.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+    head.appendChild(addB);
     card.appendChild(head);
+    if (!open) return card;
 
     const barBox = document.createElement('div');
     barBox.innerHTML = barHTML('Total', Math.round(mlIn(total, u)), goalD, u, '#00acc1', { minimum: true });
@@ -2101,7 +2163,7 @@
     snap.appendChild(pb);
     card.appendChild(snap);
 
-    if (open) {
+    if (count > 0) {
       const ul = document.createElement('ul');
       wlist.forEach(w => {
         const li = document.createElement('li');
@@ -2177,7 +2239,6 @@
   function render() {
     if (!uid) return;
     const list = data[viewKey] || [];
-    $('editHint').style.display = list.length > 0 ? 'block' : 'none';
     let total = 0, tp = 0, tc = 0, tf = 0, ts = 0, tfi = 0, missing = false;
     list.forEach(item => {
       total += item.cals;
@@ -2213,8 +2274,6 @@
       ? 'Sugar and fiber are part of carbs. Some foods do not list them, so those two totals can be low.' : '';
 
     const plans = (viewKey === todayKey()) ? mealPlan(list) : {};
-    $('planNote').textContent = Object.keys(plans).length > 0
-      ? 'Meal targets split your remaining calories evenly across the meals left. About 10% is kept for snacks, and Extra shows what is left after dinner.' : '';
 
     const box = $('meals');
     box.innerHTML = '';
@@ -2371,8 +2430,6 @@
       box.appendChild(card);
     });
     box.appendChild(buildWaterCard(waterData[viewKey] || [], list));
-    $('faceNote').textContent = facesShown
-      ? 'Faces: green is healthy, orange is mid, red is really bad. Open a meal to see a face for each food. Tap any face to see why. It is a simple guide from protein, fiber, sugar and portion size, not medical advice.' : '';
   }
 
   // ---------- Calendar ----------
@@ -5832,6 +5889,9 @@
     logItem(d.name, d.a);
   };
 
+  newTip();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) newTip(); });
+  window.addEventListener('pageshow', (e) => { if (e.persisted) newTip(); });
   startApp();
 </script>
 </body>
