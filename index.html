@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Food Tracker</title>
 <meta name="theme-color" content="#121614">
-<meta name="build" content="20261210134245">
+<meta name="build" content="20261211144756">
 <script>
   // Dark mode: runs before the page paints so there is no white flash.
   function themeChoice() {
@@ -20,28 +20,49 @@
     try { return localStorage.getItem('portraitLock') === 'off' ? 'off' : 'on'; } catch (e) {}
     return 'on';
   }
+  function curAngle() {
+    try {
+      if (typeof window.orientation === 'number') return window.orientation;
+      if (screen.orientation && typeof screen.orientation.angle === 'number') return screen.orientation.angle;
+    } catch (e) {}
+    return null;
+  }
+  // The page stays hidden for a moment after a turn until the phone says which way it is turned,
+  // so it never shows upside down or spinning. "dirOk" means the way is known.
+  var lastAng = null, holdAng = null, holdAt = 0, waitAt = 0;
   function applyLock() {
-    var de = document.documentElement, ok = false, right = false;
+    var de = document.documentElement, ok = false, right = false, dirOk = false;
     try {
       var phone = Math.min(screen.width, screen.height) <= 500;
       var touch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
       ok = lockChoice() === 'on' && phone && touch;
-      var ang = typeof window.orientation === 'number' ? window.orientation : (screen.orientation && typeof screen.orientation.angle === 'number' ? screen.orientation.angle : 0);
+      var ang = curAngle();
+      var sideways = ang === 90 || ang === -90 || ang === 270 || ang === -270;
       right = ang === -90 || ang === 270;
-    } catch (e) {}
+      var land = window.matchMedia('(orientation: landscape) and (min-aspect-ratio: 3/2)').matches;
+      var now = Date.now();
+      if (holdAng !== null && (ang !== holdAng || now - holdAt > 700)) holdAng = null;
+      var real = ang === null || (sideways && holdAng === null);
+      if (!land || real) waitAt = 0;
+      else if (!waitAt) waitAt = now;
+      dirOk = real || (land && waitAt > 0 && now - waitAt > 1200);
+      lastAng = ang;
+    } catch (e) { dirOk = true; }
     de.classList.toggle('lockOk', ok);
+    de.classList.toggle('dirOk', dirOk);
     de.classList.toggle('rotR', right);
     de.classList.toggle('rotL', !right);
   }
-  // iPhones report the new direction a moment after the turn, so keep checking for about a second
+  // iPhones report the new direction a moment after the turn, so keep checking for a while
   var lockPoll = null;
-  function lockSoon() {
+  function lockSoon(e) {
+    if (e && (e.type === 'orientationchange' || e.type === 'change') && curAngle() === lastAng) { holdAng = lastAng; holdAt = Date.now(); }
     applyLock();
     if (lockPoll) clearInterval(lockPoll);
     var n = 0;
     lockPoll = setInterval(function () {
       applyLock();
-      if (++n >= 20) { clearInterval(lockPoll); lockPoll = null; }
+      if (++n >= 32) { clearInterval(lockPoll); lockPoll = null; }
     }, 50);
   }
   applyLock();
@@ -121,7 +142,8 @@
   @media (orientation: landscape) and (min-aspect-ratio: 3/2) {
     html.lockOk { --rw: 100vh; --rh: 100vw; --vh: 1vw; overflow: hidden; background: var(--bg); }
     @supports (height: 100dvh) { html.lockOk { --rw: 100dvh; } }
-    html.lockOk body { position: fixed; left: 0; top: 0; width: var(--rw); height: var(--rh); max-width: none; margin: 0; padding: 0; overflow: hidden; transform-origin: 0 0; will-change: transform; }
+    html.lockOk body { visibility: hidden; position: fixed; left: 0; top: 0; width: var(--rw); height: var(--rh); max-width: none; margin: 0; padding: 0; overflow: hidden; transform-origin: 0 0; will-change: transform; }
+    html.lockOk.dirOk body { visibility: visible; }
     html.lockOk.rotL body { transform: translateY(var(--rw)) rotate(-90deg); }
     html.lockOk.rotR body { transform: translateX(var(--rh)) rotate(90deg); }
     html.lockOk #appScroll { height: 100%; box-sizing: border-box; max-width: 500px; margin: 0 auto; padding: 16px; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; }
@@ -141,6 +163,20 @@
   .meal .whyline { margin-top: 8px; }
   .meal-head .faceBtn { margin-left: 6px; margin-right: 8px; }
   .meal-head .mealtoggle { min-width: 0; flex-wrap: wrap; }
+  button.faceBtn.small { width: 28px; height: 28px; }
+  .row select.unitSel { width: auto; margin-bottom: 0; flex: 0 0 auto; }
+  #popQty { flex: 1; width: auto; }
+  .water .bar-item { margin: 10px 0 0; }
+  .water .waterBtns { margin: 10px 0 0; }
+  .water .waterBtns button { flex: 1; padding: 10px 6px; white-space: nowrap; }
+  .water .waterBtns input { flex: 1; min-width: 0; }
+  .water li small { color: var(--muted2); display: block; font-size: 0.8em; }
+  .water li .wtext { flex: 1; min-width: 0; }
+  .water .werr { color: var(--red-text); margin-top: 6px; font-size: 0.9em; }
+  .water .werr:empty { display: none; }
+  .meal li { flex-wrap: wrap; }
+  .meal li .faceBtn { margin: 0 2px 0 4px; }
+  .meal li .whyline { flex: 0 0 100%; margin-top: 2px; }
   .meal-head button.addBtn { white-space: nowrap; flex: 0 0 auto; }
   #faceNote:empty { display: none; }
   button.total { flex: 1; display: block; background: #2e7d32; color: white; text-align: center; padding: 14px; border-radius: 12px; font-size: 1.4em; font-family: inherit; border: none; cursor: pointer; }
@@ -183,7 +219,8 @@
   /* the aiming box (barcode shaped): the camera reads the whole picture, the box just shows where to hold the barcode */
   #reader .scanBox { position: absolute; left: 50%; top: 46%; width: 80%; aspect-ratio: 2.2 / 1; transform: translate(-50%, -50%); border: 3px solid #fff; border-radius: 10px; box-shadow: 0 0 0 999px rgba(0,0,0,0.4); pointer-events: none; }
   #reader .scanBox span { position: absolute; left: 0; right: 0; top: 100%; margin-top: 8px; text-align: center; color: #fff; font-size: 0.85em; text-shadow: 0 1px 3px #000; }
-  #reader video { display: block; width: 100%; max-height: calc(var(--vh, 1vh) * 60); object-fit: cover; border-radius: 10px; background: #000; }
+  #reader canvas.camView { display: block; width: 100%; max-height: calc(var(--vh, 1vh) * 60); object-fit: cover; border-radius: 10px; background: #000; }
+  #reader video.camSrc { position: absolute; left: 0; top: 0; width: 100%; height: 100%; opacity: 0.01; pointer-events: none; }
   .okmsg { background: var(--okbg); border: 1px solid #2e7d32; color: var(--oktext); padding: 10px 12px; border-radius: 8px; margin-bottom: 12px; display: none; }
   .fine { color: var(--faint); font-size: 0.8em; margin: 6px 0 12px; }
 
@@ -437,7 +474,8 @@
       <div id="servNote"></div>
       <div id="sizeBtns" class="row" style="margin-top:8px"></div>
       <div class="row" style="margin-top:8px">
-        <input id="grams" type="number" step="any" placeholder="Grams (or ml)" value="100">
+        <input id="grams" type="number" step="any" placeholder="Amount" value="100">
+        <select id="amtUnit" class="unitSel" aria-label="Unit"></select>
         <button id="addPick">Add</button>
       </div>
       <div id="servBtns" class="row"></div>
@@ -527,6 +565,22 @@
       </div>
     </div>
 
+    </div>
+
+    <div id="paneWaterPhoto" style="display:none">
+      <h3>Photo of your drink</h3>
+      <div class="fine" style="margin-top:0">Take a picture of your bottle, glass or cup. The AI guesses the drink and how much is in it.</div>
+      <button type="button" id="wphBtn">&#128247; Take or choose a picture</button>
+      <input id="wphIn" type="file" accept="image/*" style="display:none">
+      <div id="wphStatus" class="fine" aria-live="polite"></div>
+      <div class="box" id="wphBox" style="display:none">
+        <div id="wphName" style="font-weight:600"></div>
+        <div class="fine" id="wphNote" style="margin:4px 0 8px"></div>
+        <div id="wphAmtRow">
+          <label for="wphAmt" id="wphAmtLab" class="fine" style="display:block;margin:0 0 4px">Amount</label>
+          <div class="row"><input id="wphAmt" type="number" step="any" inputmode="decimal" min="0" style="flex:1"><select id="wphUnit" class="unitSel" aria-label="Unit"><option value="oz">oz</option><option value="ml">ml</option></select><button type="button" id="wphAdd">Add to water</button></div>
+        </div>
+      </div>
     </div>
 
     <div id="paneScan" style="display:none">
@@ -624,6 +678,18 @@
           <div class="field"><label for="gS">Sugar limit (grams, part of carbs)</label><input id="gS" type="number" inputmode="numeric" min="0"></div>
           <div class="field"><label for="gFi">Fiber goal (grams, part of carbs)</label><input id="gFi" type="number" inputmode="numeric" min="0"></div>
           <div id="goalHint"></div>
+        </div>
+      </details>
+      <details class="dd" id="ddWater">
+        <summary>Water goal</summary>
+        <div class="ddBody">
+          <div class="fine" id="waterAutoNote"></div>
+          <div class="field"><label for="waterMode">How to set your water goal</label>
+            <select id="waterMode"><option value="auto">Automatic (from my weight and height)</option><option value="custom">I will type my own number</option></select></div>
+          <div class="field" id="waterCustomWrap"><label for="waterCustom" id="waterCustomLab">Daily water goal</label><input id="waterCustom" type="number" inputmode="decimal" min="0"></div>
+          <div class="field"><label for="waterUnitSel">Water units</label>
+            <select id="waterUnitSel"><option value="oz">Ounces (oz)</option><option value="ml">Milliliters (ml)</option></select></div>
+          <div class="err" id="waterErr"></div>
         </div>
       </details>
     </div>
@@ -770,7 +836,7 @@
     <div id="popWarn" class="err" style="margin:0 0 8px"></div>
     <div id="popAmtRow">
       <label for="popQty" id="popQtyLabel" class="fine" style="display:block;margin:0 0 4px">How many?</label>
-      <input id="popQty" type="number" step="any" inputmode="decimal" style="width:100%">
+      <div class="row" style="margin-bottom:0"><input id="popQty" type="number" step="any" inputmode="decimal"><select id="popUnit" class="unitSel" aria-label="Unit"></select></div>
       <div id="popCals" class="fine" style="margin:6px 0 8px"></div>
       <div id="popFixRow">
         <button type="button" class="link" id="popFixBtn">Numbers wrong? Fix them</button>
@@ -1159,6 +1225,10 @@
   let unsubMonth = null, unsubW = null;
   let goals = normGoals(DEFAULT_GOALS);
   let profile = null;        // what the person told the plan screen (goal, height, weight...)
+  let waterSet = { mode: 'auto', ml: 0, unit: '' };   // water goal setting: auto (from weight and height) or the person's own number
+  let waterData = {};        // day key -> water entries (kept apart from foods so calories never see them)
+  let waterDraft = '';       // what is typed in the water amount box
+  let waterMode = false;     // true while the Add page is being used for water (barcode or photo of a drink)
   let setupDone = false, setupAsked = false, setupMode = 'first', newAccount = false;
   let picked = null;
   let scanRun = null;        // the running camera scan: { stream, video, canvas }
@@ -1308,14 +1378,16 @@
     const key = viewKey;
     const r = dayRange(key);
     unsubDay = entriesRef().where('t', '>=', r[0]).where('t', '<', r[1]).onSnapshot(snap => {
-      const list = [];
+      const list = [], wl = [];
       snap.forEach(d => {
         const it = d.data();
         it.id = d.id;
-        list.push(it);
+        if (it.meal === 'water') wl.push(it); else list.push(it);
       });
       list.sort((a, b) => (a.t || 0) - (b.t || 0));
+      wl.sort((a, b) => (a.t || 0) - (b.t || 0));
       data[key] = list;
+      waterData[key] = wl;
       if (key === viewKey) {
         $('syncMsg').className = 'fine';
         $('syncMsg').textContent = '';
@@ -1327,6 +1399,7 @@
   function changeDay(key) {
     viewKey = key;
     if (!data[key]) data[key] = [];
+    if (!waterData[key]) waterData[key] = [];
     $('syncMsg').className = 'fine';
     $('syncMsg').textContent = 'Loading...';
     listenDay();
@@ -1355,6 +1428,8 @@
       profile = (d.profile && typeof d.profile === 'object') ? d.profile : null;
       setupDone = d.setupDone === true;
       unit = d.unit === 'kg' ? 'kg' : 'lb';
+      const wv = (d.water && typeof d.water === 'object') ? d.water : {};
+      waterSet = { mode: wv.mode === 'custom' ? 'custom' : 'auto', ml: Number(wv.ml) > 0 ? Number(wv.ml) : 0, unit: (wv.unit === 'oz' || wv.unit === 'ml') ? wv.unit : '' };
       aiKey = (typeof d.aiKey === 'string') ? d.aiKey : '';
       aiModel = (typeof d.aiModel === 'string') ? d.aiModel : '';
       const bn = (typeof d.boardName === 'string') ? d.boardName : '';
@@ -1375,6 +1450,9 @@
   function onUser(user) {
     stopListening();
     data = {};
+    waterData = {};
+    waterSet = { mode: 'auto', ml: 0, unit: '' };
+    waterDraft = '';
     weights = [];
     monthDays = {};
     openMeals = {};
@@ -1401,6 +1479,7 @@
     realToday = todayKey();
     viewKey = realToday;
     data[viewKey] = [];
+    waterData[viewKey] = [];
     $('acctLine').textContent = 'Signed in as ' + (user.email || '');
     $('syncMsg').className = 'fine';
     $('syncMsg').textContent = 'Loading your log...';
@@ -1460,6 +1539,7 @@
   }
 
   function goHome() {
+    waterMode = false;
     render();
     showView('home');
   }
@@ -1493,7 +1573,7 @@
   }
 
   // The Add screen is a menu (search bar + 3 buttons). Each choice opens its own page.
-  const PANES = ['menu', 'search', 'photo', 'scan', 'hand'];
+  const PANES = ['menu', 'search', 'photo', 'scan', 'hand', 'waterPhoto'];
   let curPane = 'menu';
 
   // Back to the top of the page (the page itself, or its inner scroller while the portrait lock has it turned)
@@ -1508,7 +1588,7 @@
     PANES.forEach(p => {
       $('pane' + p.charAt(0).toUpperCase() + p.slice(1)).style.display = (p === name) ? 'block' : 'none';
     });
-    $('paneBackBtn').style.display = (name === 'menu') ? 'none' : 'inline-block';
+    $('paneBackBtn').style.display = (name === 'menu' || waterMode) ? 'none' : 'inline-block';
     hidePop();
     if (name !== 'scan') stopScan();
     toTop();
@@ -1532,6 +1612,7 @@
   }
 
   function openAdd(mealKey) {
+    waterMode = false;
     currentMeal = mealKey;
     resetPicker();
     $('addTitle').textContent = 'Add to ' + mealLabel(mealKey) + (viewKey === todayKey() ? '' : ' (' + prettyDay(viewKey) + ')');
@@ -1596,6 +1677,7 @@
     drawShare();
     updateGoalHint();
     $('planSummary').textContent = planSummaryText();
+    waterSetOpen();
     if (tab === 'ai' && $('aiModelWrap').style.display !== 'none') $('ddKey').open = true;
     showView('settings');
   }
@@ -1623,6 +1705,8 @@
       $('aiKey').focus();
       return;
     }
+    const wNext = waterSetRead();
+    if (!wNext) { showSettingsTab('cal'); $('ddWater').open = true; $('waterCustom').focus(); return; }
     const next = {};
     ['calMin', 'calMax', 'pMin', 'pMax', 'cMin', 'cMax', 'fMin', 'fMax', 's', 'fi'].forEach(k => {
       const n = numOrNull('g' + k.charAt(0).toUpperCase() + k.slice(1));
@@ -1633,8 +1717,9 @@
     aiKey = $('aiKey').value.trim();
     aiModel = $('aiModel').value.trim();
     if (!aiModel) showModelBox = false;
+    waterSet = wNext;
     try {
-      db.collection('users').doc(uid).set({ goals: goals, unit: unit, aiKey: aiKey, aiModel: aiModel }, { merge: true }).catch(syncError);
+      db.collection('users').doc(uid).set({ goals: goals, unit: unit, aiKey: aiKey, aiModel: aiModel, water: wNext }, { merge: true }).catch(syncError);
     } catch (e) { syncError(e); }
     goHome();
   }
@@ -1735,7 +1820,7 @@
     const mac = real.filter(it => it.p != null);
     const Km = mac.reduce((s, it) => s + Number(it.cals), 0);
     if (Km < 0.6 * K) {
-      return { score: null, label: 'Not rated', why: 'Not rated: most of these foods have no protein, carbs or fat listed.' };
+      return { score: null, label: 'Not rated', why: 'Not rated: there is no protein, carbs or fat listed for most of this.' };
     }
     const P = mac.reduce((s, it) => s + (Number(it.p) || 0), 0);
     const pShare = 4 * P / Km;
@@ -1813,6 +1898,280 @@
     btn.title = rating.why;
     btn.onclick = (e) => { e.stopPropagation(); whyOpen[key] = !whyOpen[key]; render(); };
     return true;
+  }
+
+
+  // ---------- Water ----------
+  // Water is logged as small entries with meal 'water' and ml. Drinks that are mainly water (water, coffee, tea,
+  // seltzer, diet soda, broth) logged in a meal count too, using the amount saved with the food (w, in ml).
+  const ML_OZ = 29.5735;
+  const WATER_WORDS = /\b(water|seltzer|sparkling|club soda|coffee|americano|cold brew|espresso|tea|broth|bouillon|(?:diet|zero)(?: sugar)? (?:soda|coke|pepsi|cola|sprite|ginger ale|lemonade|tonic)|(?:coke|pepsi|sprite) zero)\b/i;
+  const NOT_WATER = /cake|cookie|ice cream|candy|chocolate|yogurt|creamer|pudding|beans?\b|bread|muffin|donut|doughnut|cracker|sauce|chips?\b|crust|chestnut|melon|latte|frappuccino|mocha|cappuccino|shake|smoothie|protein/i;
+
+  function isWatery(name, cals) {
+    const n = String(name == null ? '' : name);
+    return WATER_WORDS.test(n) && !NOT_WATER.test(n) && (Number(cals) || 0) <= 60;
+  }
+
+  // first amount written in a name, like "1 cup", "12 fl oz", "500 ml", "240 g"  ->  ml (0 if none)
+  function volumeMl(name) {
+    const m = /(\d+(?:\.\d+)?)\s*(ml|liters?|litres?|l|fl\.? ?oz|oz|cups?|g)\b/i.exec(String(name || ''));
+    if (!m) return 0;
+    const n = Number(m[1]), u = m[2].toLowerCase();
+    if (u === 'ml' || u === 'g') return n;
+    if (u === 'l' || u.indexOf('lit') === 0) return n * 1000;
+    if (u.indexOf('cup') === 0) return n * 240;
+    return n * ML_OZ;
+  }
+
+  // how many ml of water a food in a meal counts for (0 if it is not a mainly-water drink)
+  function drinkMl(item) {
+    if (!item || item.meal === 'water' || !isWatery(item.name, item.cals)) return 0;
+    if (typeof item.w === 'number' && item.w >= 0) return item.w;
+    let base = String(item.name || ''), qty = 1;
+    const q = QTY_SUFFIX.exec(base);
+    if (q && Number(q[2]) > 0) { base = q[1]; qty = Number(q[2]); }
+    return Math.round((volumeMl(base) || 240) * qty);
+  }
+
+  // The automatic goal: about 1250 ml for every square meter of body surface, which comes from weight and height.
+  function waterAuto() {
+    const kg = latestWeightKg() || Number(profile && profile.weightKg) || 0;
+    const cm = Number(profile && profile.heightCm) || 0;
+    if (!(kg >= 25)) return { ml: 2500, kg: 0, cm: cm, basis: 'none' };
+    const both = cm >= 100;
+    const raw = both ? 1250 * Math.sqrt(cm * kg / 3600) : 33 * kg;
+    return { ml: Math.min(4500, Math.max(1500, Math.round(raw / 50) * 50)), kg: kg, cm: cm, basis: both ? 'both' : 'weight' };
+  }
+  function waterGoalMl() { return (waterSet.mode === 'custom' && waterSet.ml > 0) ? waterSet.ml : waterAuto().ml; }
+  function waterUnitNow() { return (waterSet.unit === 'oz' || waterSet.unit === 'ml') ? waterSet.unit : (unit === 'lb' ? 'oz' : 'ml'); }
+  function mlIn(ml, u) { return u === 'oz' ? ml / ML_OZ : ml; }
+  function waterText(ml, u) {
+    u = u || waterUnitNow();
+    if (u === 'oz') return Math.round(ml / ML_OZ) + ' oz';
+    return ml >= 1000 ? r1(ml / 1000) + ' L' : Math.round(ml) + ' ml';
+  }
+  function heightText(cm) {
+    if (unit === 'lb') { const inch = Math.round(cm / 2.54); return Math.floor(inch / 12) + ' ft ' + (inch % 12) + ' in'; }
+    return Math.round(cm) + ' cm';
+  }
+
+  // the water unit (oz or ml) is one setting; changing it where you log water saves it
+  function setWaterUnit(u) {
+    u = u === 'ml' ? 'ml' : 'oz';
+    waterSet = Object.assign({}, waterSet, { unit: u });
+    try {
+      db.collection('users').doc(uid).set({ water: { mode: waterSet.mode, ml: waterSet.ml, unit: u } }, { merge: true }).catch(syncError);
+    } catch (e) { syncError(e); }
+  }
+
+  function addWater(ml, label) {
+    if (!(ml > 0)) return;
+    const item = { name: String(label || 'Water').slice(0, 60), cals: 0, meal: 'water', ml: Math.round(ml), day: viewKey, t: stampFor(viewKey) };
+    try {
+      entriesRef().add(item).catch(syncError);
+    } catch (e) { syncError(e); return; }
+    waterDraft = '';
+    if (viewKey !== todayKey()) pastChanged();
+  }
+
+  function buildWaterCard(wlist, foods) {
+    const u = waterUnitNow();
+    let logged = 0, fromMeals = 0;
+    wlist.forEach(w => { logged += Number(w.ml) || 0; });
+    const drinks = [];
+    foods.forEach(it => { const ml = drinkMl(it); if (ml > 0) { drinks.push({ it: it, ml: ml }); fromMeals += ml; } });
+    const total = logged + fromMeals;
+    const goalMl = waterGoalMl();
+    const goalD = Math.max(1, Math.round(mlIn(goalMl, u)));
+    const count = wlist.length + drinks.length;
+    const open = !!openMeals.water && count > 0;
+
+    const card = document.createElement('div');
+    card.className = 'meal water';
+    card.id = 'waterCard';
+    const head = document.createElement('div');
+    head.className = 'meal-head';
+    let title;
+    if (count > 0) {
+      title = document.createElement('button');
+      title.type = 'button';
+      title.setAttribute('aria-expanded', open ? 'true' : 'false');
+      title.onclick = () => { openMeals.water = !openMeals.water; render(); };
+      const chev = document.createElement('span');
+      chev.className = 'chev';
+      chev.textContent = open ? '\u25BE' : '\u25B8';
+      title.appendChild(chev);
+    } else {
+      title = document.createElement('div');
+    }
+    title.className = 'mealtoggle';
+    const strong = document.createElement('strong');
+    strong.textContent = 'Water';
+    const sub = document.createElement('span');
+    sub.className = 'sub';
+    sub.textContent = waterText(total, u) + (count > 0 ? ' \u00B7 ' + count + (count === 1 ? ' drink' : ' drinks') : '');
+    title.appendChild(strong);
+    title.appendChild(sub);
+    head.appendChild(title);
+    card.appendChild(head);
+
+    const barBox = document.createElement('div');
+    barBox.innerHTML = barHTML('Total', Math.round(mlIn(total, u)), goalD, u, '#00acc1', { minimum: true });
+    card.appendChild(barBox.firstChild);
+    if (fromMeals > 0) {
+      const note = document.createElement('div');
+      note.className = 'mealnote';
+      note.textContent = 'Includes ' + waterText(fromMeals, u) + ' from drinks in your meals (coffee, tea, seltzer and so on).';
+      card.appendChild(note);
+    }
+
+    const quick = document.createElement('div');
+    quick.className = 'row waterBtns';
+    (u === 'oz' ? [8, 16, 32] : [250, 500, 1000]).forEach(n => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'gray';
+      b.setAttribute('data-water', String(n));
+      b.textContent = '+ ' + n + ' ' + u;
+      b.onclick = () => addWater(u === 'oz' ? n * ML_OZ : n);
+      quick.appendChild(b);
+    });
+    card.appendChild(quick);
+
+    const custom = document.createElement('div');
+    custom.className = 'row waterBtns';
+    const inp = document.createElement('input');
+    inp.type = 'number';
+    inp.id = 'waterIn';
+    inp.inputMode = 'decimal';
+    inp.min = '0';
+    inp.placeholder = 'Other amount';
+    inp.setAttribute('aria-label', 'Water amount in ' + u);
+    inp.value = waterDraft;
+    const usel = document.createElement('select');
+    usel.className = 'unitSel';
+    usel.id = 'waterUnitQuick';
+    usel.setAttribute('aria-label', 'Water unit');
+    ['oz', 'ml'].forEach(v => { const o = document.createElement('option'); o.value = v; o.textContent = v; usel.appendChild(o); });
+    usel.value = u;
+    usel.onchange = () => {
+      const x = Number(inp.value);
+      if (x > 0) { const ml0 = u === 'oz' ? x * ML_OZ : x; waterDraft = String(usel.value === 'oz' ? Math.round(ml0 / ML_OZ * 10) / 10 : Math.round(ml0)); }
+      setWaterUnit(usel.value);
+      render();
+    };
+    const go = document.createElement('button');
+    go.type = 'button';
+    go.id = 'waterAdd';
+    go.textContent = 'Add';
+    const err = document.createElement('div');
+    err.className = 'werr';
+    err.setAttribute('role', 'alert');
+    inp.addEventListener('input', () => { waterDraft = inp.value; err.textContent = ''; });
+    const submit = () => {
+      const n = Number(inp.value);
+      if (inp.value.trim() === '' || !isFinite(n) || n <= 0) { err.textContent = 'Type how much water you had (more than 0).'; return; }
+      const ml = u === 'oz' ? n * ML_OZ : n;
+      if (ml > 5000) { err.textContent = 'That is a lot at once. Type 5000 ml (169 oz) or less.'; return; }
+      addWater(ml);
+    };
+    go.onclick = submit;
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
+    custom.appendChild(inp);
+    custom.appendChild(usel);
+    custom.appendChild(go);
+    card.appendChild(custom);
+    card.appendChild(err);
+    const snap = document.createElement('div');
+    snap.className = 'row waterBtns';
+    const sb = document.createElement('button');
+    sb.type = 'button';
+    sb.className = 'gray';
+    sb.id = 'waterScanBtn';
+    sb.textContent = '\u2637 Scan barcode';
+    sb.onclick = () => openWaterAdd('scan');
+    const pb = document.createElement('button');
+    pb.type = 'button';
+    pb.className = 'gray';
+    pb.id = 'waterPhotoBtn';
+    pb.textContent = '\uD83D\uDCF7 Photo of drink';
+    pb.onclick = () => openWaterAdd('photo');
+    snap.appendChild(sb);
+    snap.appendChild(pb);
+    card.appendChild(snap);
+
+    if (open) {
+      const ul = document.createElement('ul');
+      wlist.forEach(w => {
+        const li = document.createElement('li');
+        const span = document.createElement('span');
+        span.className = 'wtext';
+        span.textContent = (w.name || 'Water') + ' - ' + waterText(Number(w.ml) || 0, u);
+        li.appendChild(span);
+        const del = document.createElement('button');
+        del.textContent = 'X';
+        del.className = 'del';
+        del.setAttribute('aria-label', 'Delete this water');
+        del.onclick = () => deleteItem(w.id);
+        li.appendChild(del);
+        ul.appendChild(li);
+      });
+      drinks.forEach(d => {
+        const li = document.createElement('li');
+        li.className = 'fromMeal';
+        const span = document.createElement('span');
+        span.className = 'wtext';
+        span.textContent = String(d.it.name).replace(/ x\d+(?:\.\d+)?$/, '') + ' - ' + waterText(d.ml, u);
+        const small = document.createElement('small');
+        small.textContent = 'In ' + mealLabel(mealOf(d.it)) + '. Change it by editing the food.';
+        span.appendChild(small);
+        li.appendChild(span);
+        ul.appendChild(li);
+      });
+      card.appendChild(ul);
+    }
+    return card;
+  }
+
+  // ----- Settings: water goal
+  let waterSelUnit = 'oz';
+  function drawWaterSet() {
+    const u = $('waterUnitSel').value === 'ml' ? 'ml' : 'oz';
+    const a = waterAuto();
+    $('waterCustomLab').textContent = 'Daily water goal (' + u + ')';
+    $('waterCustomWrap').style.display = $('waterMode').value === 'custom' ? 'block' : 'none';
+    let note = 'Automatic goal right now: ' + waterText(a.ml, u) + '. ';
+    if (a.basis === 'both') note += 'Worked out from your weight (' + fmtW(a.kg) + ') and height (' + heightText(a.cm) + '), so it changes when you log a new weight.';
+    else if (a.basis === 'weight') note += 'Worked out from your weight (' + fmtW(a.kg) + '). Add your height in the calorie calculator to make it more exact.';
+    else note += 'Log your weight and set your height in the calorie calculator and this will fit you.';
+    $('waterAutoNote').textContent = note;
+  }
+  function waterSetOpen() {
+    const u = waterUnitNow();
+    waterSelUnit = u;
+    $('waterMode').value = waterSet.mode;
+    $('waterUnitSel').value = u;
+    const ml = waterSet.ml > 0 ? waterSet.ml : waterAuto().ml;
+    $('waterCustom').value = String(u === 'oz' ? Math.round(ml / ML_OZ) : Math.round(ml));
+    $('waterErr').textContent = '';
+    drawWaterSet();
+  }
+  // returns { mode, ml, unit } or null (with a message) if the custom number is not usable
+  function waterSetRead() {
+    const mode = $('waterMode').value === 'custom' ? 'custom' : 'auto';
+    const u = $('waterUnitSel').value === 'ml' ? 'ml' : 'oz';
+    let ml = waterSet.ml;
+    if (mode === 'custom') {
+      const raw = $('waterCustom').value.trim(), n = Number(raw);
+      ml = u === 'oz' ? n * ML_OZ : n;
+      if (raw === '' || !isFinite(n) || ml < 250 || ml > 10000) {
+        $('waterErr').textContent = 'Type a water goal between 250 ml and 10 L (8 to 340 oz), or choose Automatic.';
+        return null;
+      }
+      ml = Math.round(ml);
+    }
+    return { mode: mode, ml: ml > 0 ? ml : 0, unit: u };
   }
 
   function render() {
@@ -1985,19 +2344,35 @@
             span.appendChild(mac);
           }
           li.appendChild(span);
+          const itemRating = rateFoods([item], m.key === 'extra' ? 'extra' : 'meal');
+          if (itemRating) {
+            const ib = document.createElement('button');
+            ib.type = 'button';
+            ib.className = 'faceBtn small';
+            ib.setAttribute('data-item', item.id);
+            setFace(ib, itemRating, item.name, 'item:' + item.id);
+            li.appendChild(ib);
+          }
           const del = document.createElement('button');
           del.textContent = 'X';
           del.className = 'del';
           del.onclick = () => deleteItem(item.id);
           li.appendChild(del);
+          if (itemRating && whyOpen['item:' + item.id]) {
+            const iw = document.createElement('div');
+            iw.className = 'whyline';
+            iw.textContent = itemRating.why;
+            li.appendChild(iw);
+          }
           ul.appendChild(li);
         });
         card.appendChild(ul);
       }
       box.appendChild(card);
     });
+    box.appendChild(buildWaterCard(waterData[viewKey] || [], list));
     $('faceNote').textContent = facesShown
-      ? 'Faces: green is healthy, orange is mid, red is really bad. Tap a face to see why. It is a simple guide from protein, fiber, sugar and portion size, not medical advice.' : '';
+      ? 'Faces: green is healthy, orange is mid, red is really bad. Open a meal to see a face for each food. Tap any face to see why. It is a simple guide from protein, fiber, sugar and portion size, not medical advice.' : '';
   }
 
   // ---------- Calendar ----------
@@ -2039,6 +2414,7 @@
       const days = {};
       snap.forEach(d => {
         const it = d.data();
+        if (it.meal === 'water') return;
         const k = keyOf(new Date(it.t));
         if (!days[k]) days[k] = { cals: 0, p: 0, n: 0, meals: {} };
         days[k].cals += Number(it.cals) || 0;
@@ -2291,6 +2667,7 @@
     }
     if (amounts.s != null) item.s = amounts.s;
     if (amounts.fi != null) item.fi = amounts.fi;
+    if (amounts.ml > 0 && isWatery(name, amounts.k)) item.w = Math.round(amounts.ml);
     $('addErr').textContent = '';
     let addP;
     try {
@@ -2337,7 +2714,7 @@
     try {
       unsubBoard = entriesRef().where('t', '>=', r[0]).where('t', '<', r[1]).onSnapshot(snap => {
         let n = 0;
-        snap.forEach(d => { n += Number((d.data() || {}).cals) || 0; });
+        snap.forEach(d => { const x = d.data() || {}; if (x.meal !== 'water') n += Number(x.cals) || 0; });
         boardToday = n;
         queuePublish();
       }, () => {});
@@ -2358,6 +2735,7 @@
       const perDay = {};
       snap.forEach(d => {
         const it = d.data() || {};
+        if (it.meal === 'water') return;
         const k = keyOf(new Date(Number(it.t) || 0));
         perDay[k] = (perDay[k] || 0) + (Number(it.cals) || 0);
       });
@@ -2540,6 +2918,7 @@
     }
     if (sg !== null) next.s = round1(sg);
     if (fi !== null) next.fi = round1(fi);
+    if (typeof next.w === 'number') next.w = Math.round(next.w * q / editing.qty);
     try {
       entriesRef().doc(editing.id).set(next).catch(syncError);
     } catch (e) { syncError(e); return; }
@@ -2618,6 +2997,14 @@
     return n > 0 ? n : null;
   }
 
+  // true when the package or serving size is in ml, false when it is in grams, null when unknown
+  function liquidOf(p) {
+    const s = String(p.quantity || '') + ' ' + String(p.serving_size || '');
+    if (/\d\s*(ml|cl|dl|l|fl\.? ?oz)\b/i.test(s)) return true;
+    if (/\d\s*(g|kg|oz)\b/i.test(s)) return false;
+    return null;
+  }
+
   function offItem(p) {
     const n = p.nutriments;
     // If the database lists no protein, carbs or fat at all, say "not listed" instead of pretending they are 0
@@ -2633,6 +3020,7 @@
       f: hasMac ? (n['fat_100g'] || 0) : null,
       s: n['sugars_100g'] != null ? n['sugars_100g'] : null,
       fi: n['fiber_100g'] != null ? n['fiber_100g'] : null,
+      liquid: liquidOf(p),
       servingG: getServing(p),
       servingText: p.serving_size ? String(p.serving_size) : '',
       packageG: single || (Number(p.product_quantity) > 0 ? Number(p.product_quantity) : null),
@@ -2844,17 +3232,106 @@
       c: known ? round1(it.c * mult) : null,
       f: known ? round1(it.f * mult) : null,
       s: it.s != null ? round1(it.s * mult) : null,
-      fi: it.fi != null ? round1(it.fi * mult) : null
+      fi: it.fi != null ? round1(it.fi * mult) : null,
+      ml: it.mode === 'servings' ? null : qty
     };
   }
 
   // The name that gets logged and the amounts, for qty servings (or grams)
-  function describePick(it, qty) {
+  function describePick(it, qty, shown) {
     const a = amountsFor(it, qty);
     let name;
     if (it.mode === 'servings') name = it.name + ' (' + it.brand + ')' + (qty === 1 ? '' : ' x' + qty);
-    else name = it.name + ' (' + qty + 'g)';
+    else name = it.name + ' (' + (shown || (qty + 'g')) + ')';
     return { name: name, a: a };
+  }
+
+
+  // ---------- Amount units ----------
+  // Foods are stored by weight (grams, drinks count 1 ml = 1 g). The person can type the amount in whatever is
+  // easiest: grams or ounces for foods, fluid ounces, ml, cups or tablespoons for drinks. The last choice is remembered.
+  const AMT = { g: { n: 'g', f: 1 }, oz: { n: 'oz', f: 28.3495 }, ml: { n: 'ml', f: 1 }, floz: { n: 'fl oz', f: 29.5735 }, cup: { n: 'cup', f: 240 }, tbsp: { n: 'tbsp', f: 15 } };
+  const AMT_KINDS = { solid: ['g', 'oz'], drink: ['floz', 'ml', 'cup', 'tbsp'] };
+  const AMT_START = { g: 100, oz: 4, ml: 250, floz: 8, cup: 1, tbsp: 1 };
+  const DRINK_WORDS = /\b(water|juice|milk|soda|cola|coke|pepsi|sprite|lemonade|coffee|latte|espresso|tea|beer|wine|cider|kombucha|smoothie|shake|broth|drink|seltzer|sparkling|punch|cocktail|vodka|whiskey|whisky|rum|gin|kefir|creamer)\b/i;
+  const DRINK_NOT = /\b(chocolate|cheese|bar|cake|cookie|pudding|powder|bread|cereal|yogurt|ice cream|butter|candy|cracker|chips?|beans?|burger|pie)\b/i;
+
+  // 'drink' or 'solid' for a food: the package size unit (ml or g) when the database gives it, else the name
+  function amtKind(it) {
+    if (!it) return 'solid';
+    if (it.liquid === true) return 'drink';
+    if (it.liquid === false) return 'solid';
+    const n = String(it.name || '');
+    return (DRINK_WORDS.test(n) && !DRINK_NOT.test(n)) ? 'drink' : 'solid';
+  }
+  function amtUnitFor(kind) {
+    let s = {};
+    try { s = JSON.parse(localStorage.getItem('amtUnits') || '{}') || {}; } catch (e) {}
+    if (AMT_KINDS[kind].indexOf(s[kind]) >= 0) return s[kind];
+    return kind === 'drink' ? (unit === 'lb' ? 'floz' : 'ml') : 'g';
+  }
+  function amtUnitSave(kind, u) {
+    let s = {};
+    try { s = JSON.parse(localStorage.getItem('amtUnits') || '{}') || {}; } catch (e) {}
+    s[kind] = u;
+    try { localStorage.setItem('amtUnits', JSON.stringify(s)); } catch (e) {}
+  }
+  function fmtAmt(n) { return String(n >= 100 ? Math.round(n) : Math.round(n * 10) / 10); }
+  function fillUnits(sel, list, cur) {
+    sel.innerHTML = '';
+    list.forEach(v => {
+      const o = document.createElement('option');
+      o.value = v;
+      o.textContent = v === 'item' ? 'item' : AMT[v].n;
+      sel.appendChild(o);
+    });
+    sel.value = cur;
+  }
+
+  let pickUnitPrev = 'g';
+  function setPickUnits(it) {
+    const sel = $('amtUnit');
+    if (it.mode === 'servings') { sel.style.display = 'none'; return; }
+    sel.style.display = '';
+    const kind = amtKind(it);
+    const u = amtUnitFor(kind);
+    fillUnits(sel, AMT_KINDS[kind], u);
+    pickUnitPrev = u;
+  }
+  // show a weight (grams) in the unit that is picked
+  let pickBase = null;   // the exact grams behind the number on screen, so switching units back and forth does not drift
+  function setPickAmount(grams, rough) {
+    const u = $('amtUnit').value || 'g';
+    $('grams').value = (u === 'g' || u === 'ml') ? String(rough ? Math.round(grams * 10) / 10 : grams) : fmtAmt(grams / AMT[u].f);
+    pickBase = { g: grams, v: $('grams').value };
+  }
+  // what is typed, in grams (or in servings for restaurant foods)
+  function pickGrams() {
+    const q = Number($('grams').value) || 0;
+    if (picked && picked.mode === 'servings') return q;
+    return q * AMT[$('amtUnit').value || 'g'].f;
+  }
+  function pickShown() {
+    if (!picked || picked.mode === 'servings') return null;
+    const u = $('amtUnit').value || 'g';
+    return u === 'g' ? null : fmtAmt(Number($('grams').value) || 0) + ' ' + AMT[u].n;
+  }
+
+  let popUnitPrev = 'item', popBase = null;
+  // the unit box on the barcode card: 'item' (a bottle, a pack, a serving) when the size is known, plus weight or drink units
+  function setPopUnits(it, size, forWater) {
+    const kind = amtKind(it);
+    const vals = forWater ? ['floz', 'ml', 'cup'] : AMT_KINDS[kind];
+    const def = size ? 'item' : (forWater ? (waterUnitNow() === 'oz' ? 'floz' : 'ml') : amtUnitFor(kind));
+    fillUnits($('popUnit'), size ? ['item'].concat(vals) : vals, def);
+    popUnitPrev = def;
+    $('popQtyLabel').textContent = def === 'item' ? 'How many?' : 'Amount';
+    $('popQty').value = def === 'item' ? 1 : AMT_START[def];
+    popBase = { g: popGrams({ unitG: size }, Number($('popQty').value)), v: $('popQty').value };
+  }
+  function popGrams(s, qty) {
+    const u = $('popUnit').value || 'item';
+    return u === 'item' ? qty * ((s && s.unitG) || 0) : qty * AMT[u].f;
   }
 
   function addAmountButton(btns, label, value) {
@@ -2863,7 +3340,8 @@
     b.className = 'gray';
     b.textContent = label;
     b.onclick = () => {
-      $('grams').value = value;
+      if (picked && picked.mode === 'servings') $('grams').value = value;
+      else setPickAmount(value);
       updatePickCals();
     };
     btns.appendChild(b);
@@ -2880,6 +3358,7 @@
     btns.innerHTML = '';
     $('sizeBtns').innerHTML = '';
 
+    setPickUnits(it);
     if (it.mode === 'servings') {
       $('grams').placeholder = 'Servings';
       $('grams').value = 1;
@@ -2889,16 +3368,16 @@
       addAmountButton(btns, '2 servings', 2);
       addAmountButton(btns, '3 servings', 3);
     } else if (it.servingG) {
-      $('grams').placeholder = 'Grams (or ml)';
-      $('grams').value = it.servingG;
+      $('grams').placeholder = 'Amount';
+      setPickAmount(it.servingG);
       note.textContent = 'One serving = ' + it.servingG + ' g (about ' + Math.round(it.kcal * it.servingG / 100) + ' cal). Starting with 1 serving. Change the number if you had more or less.';
       addAmountButton(btns, '1/2 serving', Math.round(it.servingG * 0.5));
       addAmountButton(btns, '1 serving', Math.round(it.servingG));
       addAmountButton(btns, '2 servings', Math.round(it.servingG * 2));
     } else {
-      $('grams').placeholder = 'Grams (or ml)';
-      $('grams').value = 100;
-      note.textContent = 'No serving size listed. Enter how many grams (or ml) you had.';
+      $('grams').placeholder = 'Amount';
+      $('grams').value = AMT_START[$('amtUnit').value || 'g'];
+      note.textContent = 'No serving size listed. Enter how much you had.';
       if (it.fdcId) loadSizes(it);
     }
     updatePickCals();
@@ -2940,7 +3419,7 @@
     const box = $('sizeBtns');
     box.innerHTML = '';
     if (sizes.length === 0) {
-      $('servNote').textContent = 'No typical size listed. Enter how many grams (or ml) you had.';
+      $('servNote').textContent = 'No typical size listed. Enter how much you had.';
       return;
     }
     $('servNote').textContent = 'Tap a size to add it right away, or type grams below.';
@@ -2970,14 +3449,13 @@
       sizeCache[it.fdcId] = sizesFrom(json);
       showSizes(it, sizeCache[it.fdcId]);
     } catch (e) {
-      if (picked === it) $('servNote').textContent = 'Could not load typical sizes. Enter how many grams (or ml) you had.';
+      if (picked === it) $('servNote').textContent = 'Could not load typical sizes. Enter how much you had.';
     }
   }
 
   function updatePickCals() {
     if (!picked) return;
-    const qty = Number($('grams').value) || 0;
-    const a = amountsFor(picked, qty);
+    const a = amountsFor(picked, pickGrams());
     let text = 'About ' + a.k + ' calories';
     text += a.p != null ? ' (P ' + a.p + 'g, C ' + a.c + 'g, F ' + a.f + 'g)' : ' (protein, carbs and fat not listed)';
     if (a.s != null || a.fi != null) {
@@ -3253,7 +3731,7 @@
   }
 
   // b64 = the photo; ask = a typed question (then there is no photo)
-  async function callAI(b64, note, ask) {
+  async function callAI(b64, note, ask, customPrompt) {
     if (keyIssue(currentAiKey())) {
       throw friendly('The AI key saved in Settings is not a real key (a Claude key starts with sk-ant-). Open Settings, paste your Claude key, and save.', true);
     }
@@ -3264,7 +3742,7 @@
     const wrongKind = aiModel && (claude ? /^(models\/)?gemini/i.test(aiModel) : /^claude/i.test(aiModel));
     if (aiModel && !wrongKind) models = [aiModel];
     else if (aiGoodModel && (claude ? /^claude/i.test(aiGoodModel) : /^gemini/i.test(aiGoodModel))) models = [aiGoodModel].concat(models.filter(m => m !== aiGoodModel));
-    const prompt = ask ? aiTextPrompt(ask) : aiPrompt(note);
+    const prompt = customPrompt || (ask ? aiTextPrompt(ask) : aiPrompt(note));
     // Claude 5.5 models think for a long time by default, which made photos slow. Ask for no thinking and
     // medium effort; if a model does not accept those settings, send the plain request instead.
     const claudeBody = (m, plain) => {
@@ -4105,6 +4583,173 @@
     showMsg('Added ' + n + (n === 1 ? ' item' : ' items') + ' (' + sum + ' cal) to ' + mealLabel(currentMeal) + '.');
   };
 
+
+  // ----- Water: scan a bottle, or take a picture of a drink
+  function openWaterAdd(kind) {
+    waterMode = true;
+    resetPicker();
+    wphReset();
+    $('addTitle').textContent = 'Add water' + (viewKey === todayKey() ? '' : ' (' + prettyDay(viewKey) + ')');
+    $('addMsg').style.display = 'none';
+    $('addErr').textContent = '';
+    showPane(kind === 'scan' ? 'scan' : 'waterPhoto');
+    showView('add');
+    if (kind === 'scan') startScan();
+    else wphPick();
+  }
+
+  // ml for 'qty' of the scanned item: bottles/packs when its size is known, else an amount in the water unit
+  function waterScanMl(s, qty) {
+    if (!(qty > 0)) return 0;
+    return popGrams(s, qty);
+  }
+
+  function showWaterScanCard(code, it) {
+    const u = waterUnitNow();
+    const size = it.packageG || it.servingG || null;
+    const per100 = Number(it.kcal) || 0;
+    const watery = it.mode === 'servings' ? false : per100 <= 15;
+    lastScan = { code: code, it: it, unitG: size, edited: false, water: true, watery: watery };
+    $('popTitle').textContent = watery ? 'Found it' : 'Not mainly water';
+    $('popName').textContent = it.name + (it.brand ? ' (' + it.brand + ')' : '');
+    if (watery) {
+      $('popInfo').textContent = size
+        ? 'Type how many you had. 1 = ' + (it.packageG ? 'the whole bottle or pack' : 'one serving') + ' (' + waterText(size, u) + '). Adds to Water.'
+        : 'No size is listed, so type how much you had (' + u + '). Adds to Water.';
+    } else {
+      $('popInfo').textContent = 'This has about ' + Math.round(per100) + ' calories per 100 ml, so it is not mostly water and is not counted as water. To track it, add it to a meal instead.';
+    }
+    $('popErr').textContent = '';
+    $('popBasis').textContent = '';
+    $('popWarn').textContent = '';
+    $('popFix').style.display = 'none';
+    $('popFixRow').style.display = 'none';
+    $('popAmtRow').style.display = watery ? 'block' : 'none';
+    $('popAdd').style.display = watery ? 'inline-block' : 'none';
+    if (watery) {
+      setPopUnits(it, size, true);
+      updatePopCals();
+    }
+    $('scanStatus').textContent = '';
+    $('scanPop').style.display = 'flex';
+  }
+
+  function aiWaterPrompt() {
+    return 'You help a water tracking app. The photo shows a drink in a bottle, can, glass, cup or mug that one person is about to drink or just drank. ' +
+      'Work out what the drink is and how much liquid is in it. Use the container size if it is printed (like 16.9 fl oz or 500 ml) or if you know it from the brand; otherwise judge it from the container and how full it is, comparing it with hands or nearby objects. ' +
+      'Reply with ONLY JSON, no other text, in exactly this shape: {"drink": "short name like Dasani water bottle", "ml": 500, "water_percent": 100, "calories": 0, "notes": "one short sentence"}. ' +
+      'ml is the liquid you see, in milliliters (1 fl oz is 29.6 ml, 1 cup is 240 ml). water_percent is how much of the drink is water, 0 to 100: plain, sparkling or unsweetened flavored water, black coffee, plain tea and diet soda are 97 to 100; cola, juice, milk, sweet tea and sports drinks are lower. calories is for the whole amount shown. ' +
+      'If there is no drink in the photo, reply {"drink": "", "ml": 0, "water_percent": 0, "calories": 0, "notes": "No drink found"}.';
+  }
+
+  function readWaterAi(json) {
+    const cand = json && json.candidates && json.candidates[0];
+    if (!cand) throw friendly('The AI sent back nothing. Try again.');
+    const parts = (cand.content && cand.content.parts) || [];
+    const text = parts.filter(x => typeof x.text === 'string' && !x.thought).map(x => x.text).join('');
+    if (!text) throw friendly('The AI sent back nothing. Try again.');
+    let obj;
+    try { obj = parseAiJson(text); } catch (e) { throw friendly('The AI answered in a way I could not read. Try again.'); }
+    const ml = Math.round(numOr0(obj.ml));
+    if (!(ml > 0)) throw friendly('I could not find a drink in that photo. Try a closer, brighter picture.');
+    const pct = Math.min(100, numOr0(obj.water_percent));
+    const cals = Math.round(numOr0(obj.calories));
+    const shown = Math.min(ml, 5000);
+    return {
+      name: String(obj.drink || 'Drink').slice(0, 60),
+      ml: shown,
+      cals: cals,
+      notes: String(obj.notes || '').slice(0, 160),
+      watery: pct >= 90 && cals <= Math.max(15, shown * 0.15)
+    };
+  }
+
+  let wphSeq = 0, wphRes = null;
+  function wphMessage(text, isErr, needsKey) {
+    const el = $('wphStatus');
+    el.className = isErr ? 'err' : 'fine';
+    el.textContent = text;
+    if (needsKey) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'link';
+      b.textContent = 'Open Settings';
+      b.onclick = () => { openSettings('ai'); $('ddKey').open = true; };
+      el.appendChild(b);
+    }
+  }
+  function wphReset() {
+    wphSeq++;
+    wphRes = null;
+    $('wphBox').style.display = 'none';
+    $('wphBtn').disabled = false;
+    wphMessage('', false);
+    try { $('wphIn').value = ''; } catch (e) {}
+  }
+  function wphPick() {
+    if (!currentAiKey()) { wphMessage('To use the photo, add an AI key in Settings first. ', true, true); return; }
+    $('wphIn').click();
+  }
+  function wphDraw() {
+    const r = wphRes;
+    if (!r) { $('wphBox').style.display = 'none'; return; }
+    const u = waterUnitNow();
+    $('wphBox').style.display = 'block';
+    $('wphName').textContent = r.name;
+    $('wphNote').textContent = r.watery
+      ? (r.notes ? r.notes + ' ' : '') + 'Check the amount and change it if the AI is off.'
+      : 'This looks like ' + r.name + ', about ' + r.cals + ' calories. It is not mostly water, so it is not counted as water. To track it, add it to a meal instead.';
+    $('wphAmtRow').style.display = r.watery ? 'block' : 'none';
+    $('wphAmtLab').textContent = 'Amount';
+    $('wphUnit').value = u;
+    $('wphAmt').value = u === 'oz' ? String(Math.round(r.ml / ML_OZ * 10) / 10) : String(r.ml);
+  }
+  async function wphRun(file) {
+    const seq = ++wphSeq;
+    wphRes = null;
+    $('wphBox').style.display = 'none';
+    $('wphBtn').disabled = true;
+    wphMessage('Looking at your drink...', false);
+    const slow = setTimeout(() => { if (seq === wphSeq) wphMessage('Still working... this can take up to a minute.', false); }, AI_SLOW_MS);
+    try {
+      const img = await photoToJpeg(file);
+      if (seq !== wphSeq) return;
+      const json = await callAI(img.b64, '', null, aiWaterPrompt());
+      if (seq !== wphSeq) return;
+      wphRes = readWaterAi(json);
+      wphMessage('', false);
+      wphDraw();
+    } catch (e) {
+      if (seq !== wphSeq) return;
+      wphMessage((e && e.friendly) ? e.message : 'The AI did not work. Try again.', true, !!(e && e.needsModel));
+    } finally {
+      clearTimeout(slow);
+      if (seq === wphSeq) $('wphBtn').disabled = false;
+    }
+  }
+  $('wphBtn').onclick = wphPick;
+  $('wphUnit').addEventListener('change', () => {
+    const was = waterUnitNow(), to = $('wphUnit').value === 'ml' ? 'ml' : 'oz';
+    const x = Number($('wphAmt').value);
+    if (x > 0 && was !== to) { const ml0 = was === 'oz' ? x * ML_OZ : x; $('wphAmt').value = String(to === 'oz' ? Math.round(ml0 / ML_OZ * 10) / 10 : Math.round(ml0)); }
+    setWaterUnit(to);
+  });
+  $('wphIn').addEventListener('change', () => {
+    const f = $('wphIn').files && $('wphIn').files[0];
+    if (f) wphRun(f);
+  });
+  $('wphAdd').onclick = () => {
+    const r = wphRes;
+    if (!r || !r.watery) return;
+    const n = Number($('wphAmt').value);
+    if ($('wphAmt').value.trim() === '' || !isFinite(n) || n <= 0) { wphMessage('Type how much you had (more than 0).', true); return; }
+    const ml = waterUnitNow() === 'oz' ? n * ML_OZ : n;
+    if (ml > 5000) { wphMessage('That is a lot at once. Type 5000 ml (169 oz) or less.', true); return; }
+    addWater(ml, r.name);
+    wphReset();
+    showMsg('Added ' + waterText(ml) + ' of water. Take another picture, or tap Done.');
+  };
+
   // ---------- Barcodes ----------
 
   // The camera starts by itself when this page opens and keeps looking. When it reads a
@@ -4131,7 +4776,8 @@
     const s = lastScan;
     if (!s || !s.it) return;
     const qty = Number($('popQty').value) || 0;
-    const a = amountsFor(s.it, s.unitG ? qty * s.unitG : qty);
+    if (s.water) { $('popCals').textContent = s.watery ? 'Counts as ' + waterText(waterScanMl(s, qty)) + ' of water' : ''; return; }
+    const a = amountsFor(s.it, popGrams(s, qty));
     let text = 'About ' + a.k + ' calories';
     text += a.p != null ? ' (P ' + a.p + 'g, C ' + a.c + 'g, F ' + a.f + 'g)' : ' (protein, carbs and fat not listed)';
     $('popCals').textContent = text;
@@ -4243,7 +4889,10 @@
 
   // it = the product (or null when there is nothing to add)
   function showScanCard(title, name, info, it, code) {
+    if (waterMode && it) { showWaterScanCard(code, it); return; }
+    if (waterMode) info = String(info).replace(/ Tap Try again, or go back and .*$/, ' Tap Try again to scan another one, or go back and type the amount.');
     lastScan = { code: code, it: it, unitG: it ? unitGrams(it) : null, edited: false };
+    $('popFixRow').style.display = '';
     $('popTitle').textContent = title;
     $('popName').textContent = name;
     $('popInfo').textContent = info;
@@ -4259,8 +4908,7 @@
     if (it) {
       // Normally the person types how many they had (1 = one item). Only when the database has no
       // serving or package size at all do we fall back to asking for grams.
-      $('popQtyLabel').textContent = lastScan.unitG ? 'How many?' : 'Amount (grams or ml)';
-      $('popQty').value = lastScan.unitG ? 1 : 100;
+      setPopUnits(it, lastScan.unitG, false);
       updatePopCals();
     }
     $('scanStatus').textContent = '';
@@ -4308,7 +4956,7 @@
     else if (it.servingG) info = 'Type how many you had. 1 = one serving.';
     else if (it.packageG && it.multiPack) info = 'No serving size is listed, so 1 = one pack.';
     else if (it.packageG) info = 'No serving size is listed, so 1 = the whole package.';
-    else info = 'No serving size is listed, so type how many grams (or ml) you had.';
+    else info = 'No serving size is listed, so type how much you had.';
     return info + ' Adds to ' + mealLabel(currentMeal) + '.';
   }
 
@@ -4449,10 +5097,49 @@
     scanRun = null;
     if (run) {
       try { run.stream.getTracks().forEach(t => t.stop()); } catch (e) {}
+      try { if (run.raf) cancelAnimationFrame(run.raf); } catch (e) {}
       try { run.video.pause(); run.video.srcObject = null; run.video.remove(); } catch (e) {}
       try { if (run.box) run.box.remove(); } catch (e) {}
+      try { if (run.view) run.view.remove(); } catch (e) {}
     }
     return Promise.resolve();
+  }
+
+  // Is the page turned (phone sideways with the portrait lock on)? Returns 0, 90 (turned left) or -90 (turned right).
+  function lockTurn() {
+    const de = document.documentElement;
+    if (!de.classList.contains('lockOk')) return 0;
+    let side = false;
+    try { side = window.matchMedia('(orientation: landscape) and (min-aspect-ratio: 3/2)').matches; } catch (e) {}
+    if (!side) return 0;
+    return de.classList.contains('rotR') ? -90 : 90;
+  }
+
+  // The camera picture is drawn on a canvas. When the page is turned back to portrait, the picture is turned with it,
+  // so it looks like the phone's own portrait camera picture (and the world looks upright when you look at it).
+  function drawPreview(run, stamp) {
+    if (scanRun !== run) return;
+    run.raf = requestAnimationFrame((s) => drawPreview(run, s));
+    if (stamp && run.last && stamp - run.last < 30) return;   // about 30 pictures a second is plenty
+    run.last = stamp || 0;
+    const v = run.video, cv = run.view;
+    if (!v || !cv || v.readyState < 2 || !v.videoWidth || !v.videoHeight) return;
+    const fw = v.videoWidth, fh = v.videoHeight;
+    // A picture that is already tall is the phone's own picture, so only a wide picture is turned
+    const turn = fw > fh ? lockTurn() : 0;
+    const k = Math.min(1, 720 / Math.max(fw, fh));
+    const bw = Math.round((turn ? fh : fw) * k), bh = Math.round((turn ? fw : fh) * k);
+    if (cv.width !== bw || cv.height !== bh) { cv.width = bw; cv.height = bh; }
+    const g = cv.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    if (turn) {
+      g.translate(bw / 2, bh / 2);
+      g.rotate(turn * Math.PI / 180);
+      g.drawImage(v, -fw * k / 2, -fh * k / 2, fw * k, fh * k);
+    } else {
+      g.drawImage(v, 0, 0, bw, bh);
+    }
+    run.turn = turn;
   }
 
   async function startScan() {
@@ -4481,20 +5168,26 @@
       return;
     }
     const video = document.createElement('video');
+    video.className = 'camSrc';
     video.setAttribute('playsinline', '');
     video.setAttribute('webkit-playsinline', '');
     video.muted = true;
     video.autoplay = true;
     video.srcObject = stream;
     $('reader').innerHTML = '';
+    const view = document.createElement('canvas');
+    view.className = 'camView';
+    view.width = 720; view.height = 1280;
+    $('reader').appendChild(view);
     $('reader').appendChild(video);
     const box = document.createElement('div');
     box.className = 'scanBox';
     box.innerHTML = '<span>Put the barcode in this box</span>';
     $('reader').appendChild(box);
-    const run = { stream: stream, video: video, canvas: null, box: box };
+    const run = { stream: stream, video: video, view: view, canvas: null, box: box, raf: 0, last: 0, turn: 0, side: lockTurn() !== 0 };
     scanRun = run;
     scanStarting = 0;
+    run.raf = requestAnimationFrame((s) => drawPreview(run, s));
     try { await video.play(); } catch (e) {}
     try {   // keep the picture sharp on phones that can focus all the time
       const track = stream.getVideoTracks()[0];
@@ -4517,6 +5210,20 @@
     if (!scanBusy) status.textContent = 'Point the camera at a barcode.';
     scanLoop(run, Z);
   }
+
+  // Turning the phone can leave the camera picture the wrong way round, so start the camera again
+  let camTurnTimer = 0;
+  function camAfterTurn() {
+    clearTimeout(camTurnTimer);
+    camTurnTimer = setTimeout(() => {
+      const run = scanRun;
+      if (!run || curView !== 'add' || curPane !== 'scan') return;
+      if ((lockTurn() !== 0) === run.side) return;   // still the same way up, nothing to do
+      stopScan().then(() => { if (curView === 'add' && curPane === 'scan') startScan(); });
+    }, 600);
+  }
+  window.addEventListener('resize', camAfterTurn);
+  window.addEventListener('orientationchange', camAfterTurn);
 
   // Coming back to the app from another app can leave the camera frozen, so restart it
   document.addEventListener('visibilitychange', () => {
@@ -4841,6 +5548,18 @@
   };
   $('aiKey').addEventListener('input', updateKeyKind);
   ['gPMin', 'gPMax', 'gCMin', 'gCMax', 'gFMin', 'gFMax'].forEach(id => $(id).addEventListener('input', updateGoalHint));
+  $('waterMode').addEventListener('change', () => { $('waterErr').textContent = ''; drawWaterSet(); });
+  $('waterCustom').addEventListener('input', () => { $('waterErr').textContent = ''; });
+  $('waterUnitSel').addEventListener('change', () => {
+    const to = $('waterUnitSel').value === 'ml' ? 'ml' : 'oz';
+    const n = Number($('waterCustom').value);
+    if ($('waterCustom').value.trim() !== '' && isFinite(n) && n > 0 && to !== waterSelUnit) {
+      const ml = waterSelUnit === 'oz' ? n * ML_OZ : n;
+      $('waterCustom').value = String(to === 'oz' ? Math.round(ml / ML_OZ) : Math.round(ml));
+    }
+    waterSelUnit = to;
+    drawWaterSet();
+  });
 
   const pickPhotos = (append) => {
     const st = $('photoStatus');
@@ -5020,10 +5739,25 @@
   $('popAdd').onclick = () => {
     const s = lastScan;
     if (!s || !s.it) return;
+    if (s.water) {
+      if (!s.watery) return;
+      const wq = Number($('popQty').value) || 0;
+      if (wq <= 0) { $('popErr').textContent = ($('popUnit').value === 'item') ? 'Type how many you had (1 or more).' : 'Type how much you had.'; return; }
+      const ml = waterScanMl(s, wq);
+      if (ml > 5000) { $('popErr').textContent = 'That is a lot at once. Type 5000 ml (169 oz) or less.'; return; }
+      addWater(ml, s.it.name);
+      cool(s.code);
+      hidePop();
+      $('code').value = '';
+      $('scanStatus').textContent = 'Point the camera at a barcode.';
+      showMsg('Added ' + waterText(ml) + ' of water. Scan another, or tap Done.');
+      return;
+    }
     const qty = Number($('popQty').value) || 0;
-    if (qty <= 0) { $('popErr').textContent = s.unitG ? 'Type how many you had (1 or more).' : 'Type how many grams (or ml) you had.'; return; }
+    const pu = $('popUnit').value || 'item';
+    if (qty <= 0) { $('popErr').textContent = pu === 'item' ? 'Type how many you had (1 or more).' : ((pu === 'g' || pu === 'ml') ? 'Type how many grams (or ml) you had.' : 'Type how much you had.'); return; }
     // Counting items: 1 apple, 2 shakes. The calories come from the serving (or package) weight.
-    const d = s.unitG ? { name: s.it.name + (qty === 1 ? '' : ' x' + qty), a: amountsFor(s.it, qty * s.unitG) } : describePick(s.it, qty);
+    const d = pu === 'item' ? { name: s.it.name + (qty === 1 ? '' : ' x' + qty), a: amountsFor(s.it, qty * s.unitG) } : describePick(s.it, qty * AMT[pu].f, pu === 'g' ? null : fmtAmt(qty) + ' ' + AMT[pu].n);
     const addP = logItem(d.name, d.a, true);
     if (!addP) { $('popErr').textContent = 'Could not save that. Check your connection and tap Add again.'; return; }
     saveFixFor(s);
@@ -5064,14 +5798,37 @@
     else if (digits.length === 12 || digits.length === 8) codeTimer = setTimeout(go, 1200);
   });
   $('grams').addEventListener('input', updatePickCals);
+  $('amtUnit').addEventListener('change', () => {
+    const to = $('amtUnit').value;
+    const cur = Number($('grams').value);
+    const g = (pickBase && pickBase.v === $('grams').value) ? pickBase.g : (cur > 0 ? cur * AMT[pickUnitPrev].f : 0);
+    pickUnitPrev = to;
+    if (picked) amtUnitSave(amtKind(picked), to);
+    if (g > 0) setPickAmount(g, true); else $('grams').value = AMT_START[to];
+    updatePickCals();
+  });
+  $('popUnit').addEventListener('change', () => {
+    const s = lastScan;
+    const to = $('popUnit').value;
+    const cur = Number($('popQty').value) || 0;
+    const g = (popBase && popBase.v === $('popQty').value) ? popBase.g : (cur > 0 ? (popUnitPrev === 'item' ? cur * ((s && s.unitG) || 0) : cur * AMT[popUnitPrev].f) : 0);
+    popUnitPrev = to;
+    if (s && s.it && !s.water && to !== 'item') amtUnitSave(amtKind(s.it), to);
+    $('popQtyLabel').textContent = to === 'item' ? 'How many?' : 'Amount';
+    if (g > 0) $('popQty').value = to === 'item' ? String(Math.round(g / s.unitG * 100) / 100) : ((to === 'g' || to === 'ml') ? String(Math.round(g * 10) / 10) : fmtAmt(g / AMT[to].f));
+    else $('popQty').value = to === 'item' ? 1 : AMT_START[to];
+    popBase = { g: g > 0 ? g : popGrams(s, Number($('popQty').value)), v: $('popQty').value };
+    $('popErr').textContent = '';
+    updatePopCals();
+  });
   $('searchBtn').onclick = search;
   $('query').addEventListener('keydown', (e) => { if (e.key === 'Enter') search(); });
 
   $('addPick').onclick = () => {
     if (!picked) return;
-    const qty = Number($('grams').value) || 0;
+    const qty = pickGrams();
     if (qty <= 0) return;
-    const d = describePick(picked, qty);
+    const d = describePick(picked, qty, pickShown());
     logItem(d.name, d.a);
   };
 
